@@ -1,0 +1,61 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Basil Server",
+        "description": "Make a service account for Home Assistant on Basil Server's admin page (Accounts › New service), give it View or Edit on the modules the dashboard should show, and copy its API key.",
+        "data": {
+          "url": "Server address",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "url": "As Home Assistant reaches it. For the add-on, the internal address the admin page shows, like http://a5c9d892-basil-server:9283.",
+          "api_key": "The service account's key. Its module access decides what shows up: None hides a module, View shows it, Edit lets you tick things off."
+        }
+      },
+      "reauth_confirm": {
+        "title": "New API key for Basil",
+        "description": "Basil Server at {url} refused the key. Paste the service account's current key.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Can't reach the server. Check the address, and that Home Assistant can reach it.",
+      "invalid_auth": "The server refused that API key.",
+      "not_basil": "That address answered, but not as Basil Server or grocy.",
+      "no_modules": "This account has None on the shopping list, stock, meal plan and chores, so there would be nothing to show. Give it View on some on the admin page."
+    },
+    "abort": {
+      "already_configured": "This server is already set up.",
+      "reauth_successful": "The new key works."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Basil options",
+        "data": {
+          "due_soon_days": "Days counted as due soon",
+          "meal_days": "Days of the meal plan to fetch",
+          "scan_interval": "Seconds between updates"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "expired": { "name": "Expired", "unit_of_measurement": "items" },
+      "overdue": { "name": "Overdue", "unit_of_measurement": "items" },
+      "due_soon": { "name": "Due soon", "unit_of_measurement": "items" },
+      "low_stock": { "name": "Low stock", "unit_of_measurement": "items" },
+      "meals_today": { "name": "Meals today", "unit_of_measurement": "meals" },
+      "chores_due": { "name": "Chores due", "unit_of_measurement": "chores" }
+    },
+    "todo": {
+      "shopping_list": { "name": "Shopping list" },
+      "chores": { "name": "Chores" }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "entity": {
+    "sensor": {
+      "expired": { "default": "mdi:delete-clock" },
+      "overdue": { "default": "mdi:clock-alert" },
+      "due_soon": { "default": "mdi:clock-outline" },
+      "low_stock": { "default": "mdi:alert-outline" },
+      "meals_today": { "default": "mdi:silverware-fork-knife" },
+      "chores_due": { "default": "mdi:broom" }
+    },
+    "todo": {
+      "shopping_list": { "default": "mdi:cart" },
+      "chores": { "default": "mdi:broom" }
+    }
+  }
+}

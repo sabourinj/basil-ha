@@ -1,0 +1,155 @@
+"""A fake Basil Server for the integration's tests, shaped like the real server's answers."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from unittest.mock import patch
+
+import pytest
+from homeassistant.const import CONF_API_KEY, CONF_URL
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.basil.api import BasilError, BasilForbidden
+from custom_components.basil.const import DOMAIN
+
+URL = "http://basil.test:9283"
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+def day(n: int) -> str:
+    return (date.today() + timedelta(days=n)).isoformat()
+
+
+class FakeApi:
+    """Stands in for BasilApi. Records changes in .calls."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        self.url = URL
+        self.modules_ = {"stock": "view", "shopping_list": "edit", "recipes": "view", "meal_plan": "view",
+                         "chores": "edit", "calendar": "none", "dashboards": "none"}
+        self.calls: list[tuple] = []
+        self.lists = [{"id": 1, "name": "Shopping List"}, {"id": 2, "name": "Hardware"}]
+        self.items = [
+            {"id": 229, "product_id": 594, "note": None, "amount": 1, "shopping_list_id": 1, "done": 0,
+             "product_name": "Tortilla Chips", "qu_name": "Item", "qu_name_plural": "Items",
+             "product_group_name": "Snacks"},
+            {"id": 230, "product_id": None, "note": "Birthday candles", "amount": 1, "shopping_list_id": 1,
+             "done": 0, "product_name": None, "qu_name": None, "qu_name_plural": None, "product_group_name": None},
+            {"id": 231, "product_id": 12, "note": "the big one", "amount": 2, "shopping_list_id": 1, "done": 1,
+             "product_name": "Milk", "qu_name": "Gallon", "qu_name_plural": "Gallons",
+             "product_group_name": "Dairy"},
+            {"id": 300, "product_id": None, "note": "Screws", "amount": 1, "shopping_list_id": 2, "done": 0},
+        ]
+        self.fail: Exception | None = None
+
+    async def system_info(self):
+        return {"grocy_version": {"Version": "4.7.1"}, "server": {"name": "basil-server", "version": "0.8.30"}}
+
+    async def check_key(self):
+        if self.fail:
+            raise self.fail
+
+    async def modules(self):
+        if self.fail:
+            raise self.fail
+        return dict(self.modules_)
+
+    async def shopping_lists(self):
+        return list(self.lists)
+
+    async def shopping_items(self):
+        return [dict(i) for i in self.items]
+
+    async def volatile(self, days):
+        if self.modules_.get("stock") == "none":
+            raise BasilForbidden("No access", 403)
+        product = {"id": 13, "name": "Bread", "location_id": 5, "qu_id_stock": 2}
+        return {
+            "due_products": [{"product_id": 13, "amount": 2, "amount_aggregated": 2, "best_before_date": day(1),
+                              "product": product}],
+            "overdue_products": [],
+            "expired_products": [{"product_id": 14, "amount": 1, "best_before_date": day(-3),
+                                  "product": {"id": 14, "name": "Yogurt", "location_id": 2, "qu_id_stock": 3}}],
+            "missing_products": [{"id": 193, "name": "Parmesan", "amount_missing": 1, "is_partly_in_stock": 1,
+                                  "product": {"id": 193, "name": "Parmesan", "location_id": 2, "qu_id_stock": 2}}],
+        }
+
+    async def locations(self):
+        return [{"id": 2, "name": "Fridge"}, {"id": 5, "name": "Pantry"}]
+
+    async def quantity_units(self):
+        return [{"id": 2, "name": "Item", "name_plural": "Items"}, {"id": 3, "name": "Cup", "name_plural": "Cups"}]
+
+    async def meal_plan(self, first, last):
+        return [
+            {"id": 1, "day": day(0), "type": "recipe", "recipe_id": 7, "note": None, "section_id": 3, "done": 0,
+             "basil_school": False},
+            {"id": 2, "day": day(0), "type": "note", "note": "Pizza day", "section_id": 2, "done": 0,
+             "basil_school": True, "basil_school_kids": [{"id": 5, "name": "Ada", "on": True},
+                                                          {"id": 6, "name": "Ben", "on": False}]},
+            {"id": 3, "day": day(1), "type": "product", "product_id": 40, "note": None, "section_id": 1, "done": 0},
+        ]
+
+    async def meal_plan_sections(self):
+        return [{"id": -1, "name": None, "sort_number": -1, "time_info": None},
+                {"id": 1, "name": "Breakfast", "sort_number": 10, "time_info": "07:00"},
+                {"id": 2, "name": "Lunch", "sort_number": 20, "time_info": "12:00"},
+                {"id": 3, "name": "Dinner", "sort_number": 30, "time_info": "18:00"}]
+
+    async def recipes(self):
+        return [{"id": 7, "name": "Lasagna"}]
+
+    async def product(self, pid):
+        if pid == 40:
+            return {"id": 40, "name": "Granola"}
+        raise BasilError("Not found", 404)
+
+    async def chores(self):
+        return [
+            {"chore_id": 2, "chore_name": "Feed the cat", "next_estimated_execution_time": f"{day(-1)} 07:00:00",
+             "track_date_only": 0, "next_execution_assigned_to_user_id": 6, "is_paused": 0,
+             "next_execution_assigned_user": {"id": 6, "username": "someone@example.com", "display_name": "Sam"}},
+            {"chore_id": 3, "chore_name": "Water plants", "next_estimated_execution_time": f"{day(3)} 00:00:00",
+             "track_date_only": 1, "next_execution_assigned_to_user_id": None, "is_paused": 0},
+            {"chore_id": 4, "chore_name": "Clean gutters", "next_estimated_execution_time": "2999-12-31 23:59:59",
+             "track_date_only": 1, "is_paused": 0},
+            {"chore_id": 5, "chore_name": "Pool", "next_estimated_execution_time": f"{day(0)} 09:00:00",
+             "track_date_only": 0, "is_paused": 1, "paused_until": day(60)},
+        ]
+
+    async def add_shopping_note(self, list_id, note):
+        self.calls.append(("add", list_id, note))
+        self.items.append({"id": 999, "product_id": None, "note": note, "amount": 1, "shopping_list_id": list_id,
+                           "done": 0})
+
+    async def update_shopping_item(self, item_id, changes):
+        self.calls.append(("update", item_id, changes))
+        for i in self.items:
+            if i["id"] == item_id:
+                i.update(changes)
+
+    async def delete_shopping_item(self, item_id):
+        self.calls.append(("delete", item_id))
+        self.items = [i for i in self.items if i["id"] != item_id]
+
+    async def execute_chore(self, chore_id, done_by=None):
+        self.calls.append(("execute", chore_id, done_by))
+
+
+@pytest.fixture
+def fake_api():
+    api = FakeApi()
+    with (
+        patch("custom_components.basil.BasilApi", return_value=api),
+        patch("custom_components.basil.config_flow.BasilApi", return_value=api),
+    ):
+        yield api
+
+
+@pytest.fixture
+def entry():
+    return MockConfigEntry(domain=DOMAIN, title="Basil", data={CONF_URL: URL, CONF_API_KEY: "secret"})

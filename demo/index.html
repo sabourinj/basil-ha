@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basil cards demo</title>
+<!--
+  The Basil cards with a pretend Home Assistant, for checking how they look without one.
+  Serve the repo root (python3 -m http.server 8767) and open /demo/. ?dark shows the dark theme.
+-->
+<style>
+  body { margin: 0; padding: 24px; font-family: Roboto, system-ui, sans-serif; background: var(--primary-background-color); color: var(--primary-text-color);
+    --primary-background-color: #fafafa; --card-background-color: #fff; --primary-text-color: #212121; --secondary-text-color: #727272;
+    --secondary-background-color: #f2f2f2; --divider-color: rgba(0,0,0,.12); --error-color: #db4437; }
+  body.dark { --primary-background-color: #111; --card-background-color: #1c1c1c; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
+    --secondary-background-color: #282828; --divider-color: rgba(255,255,255,.12); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+  .label { font: 12px monospace; color: var(--secondary-text-color); margin: 0 0 4px 4px; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div><div class="label">custom:basil-shopping-list-card</div><basil-shopping-list-card id="shop"></basil-shopping-list-card></div>
+  <div><div class="label">custom:basil-stock-card</div><basil-stock-card id="stock"></basil-stock-card></div>
+  <div><div class="label">custom:basil-meals-card (days: 3)</div><basil-meals-card id="meals"></basil-meals-card></div>
+  <div><div class="label">custom:basil-chores-card (show: soon)</div><basil-chores-card id="chores"></basil-chores-card></div>
+  <div><div class="label">custom:basil-meals-card</div><basil-meals-card id="meals1"></basil-meals-card></div>
+  <div><div class="label">View-only list, no entity</div><basil-shopping-list-card id="shopview"></basil-shopping-list-card>
+    <div style="height:12px"></div><basil-chores-card id="nochores"></basil-chores-card></div>
+</div>
+<script>
+  // Stand-ins for Home Assistant's own elements
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback() { Object.assign(this.style, { display: "block", background: "var(--card-background-color)", borderRadius: "12px", border: "1px solid var(--divider-color)" }); }
+  });
+  const GLYPHS = { "mdi:check": "✓", "mdi:cart": "🛒", "mdi:fridge-outline": "🧊", "mdi:silverware-fork-knife": "🍴", "mdi:broom": "🧹", "mdi:sprout": "🌱" };
+  customElements.define("ha-icon", class extends HTMLElement {
+    static observedAttributes = ["icon"];
+    attributeChangedCallback() { this.textContent = GLYPHS[this.getAttribute("icon")] || "•"; this.style.lineHeight = "1"; }
+  });
+
+  const dark = location.search.includes("dark");
+  document.body.classList.toggle("dark", dark);
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10).replace(/^(.{10}).*/, "$1"); };
+  const localDay = (n) => { const d = new Date(); d.setDate(d.getDate() + n); const p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+
+  const shopItems = [
+    { id: 230, name: "Birthday candles", note: "", amount: 1, amount_text: "", group: "", product_id: null, done: false },
+    { id: 229, name: "Café Style Tortilla Chips", note: "", amount: 1, amount_text: "1 Item", group: "Snacks & Sweets", product_id: 594, done: false },
+    { id: 232, name: "Flour Tortillas", note: "the big ones", amount: 2, amount_text: "2 Packs", group: "Bakery & Bread", product_id: 60, done: false },
+    { id: 233, name: "Bananas", note: "", amount: 6, amount_text: "6 Pieces", group: "Produce", product_id: 61, done: false },
+    { id: 231, name: "Milk", note: "", amount: 2, amount_text: "2 Gallons", group: "Dairy", product_id: 12, done: true },
+  ];
+  shopItems.sort((a, b) => a.done - b.done || (a.group === "") - (b.group === "") || a.group.localeCompare(b.group));
+  const meals = [
+    { date: localDay(0), meals: [
+      { id: 1, type: "note", title: "Pancakes", note: "", section: "Breakfast", time: "07:00", done: true, school: false, kids: [] },
+      { id: 2, type: "note", title: "Pizza day", note: "", section: "Kids Lunch", time: "12:00", done: false, school: true, kids: ["Ada", "Ben"] },
+      { id: 3, type: "recipe", title: "Lasagna", note: "Double batch", section: "Dinner", time: "18:00", done: false, school: false, kids: [] } ] },
+    { date: localDay(1), meals: [ { id: 4, type: "note", title: "Christmas dinner", note: "", section: "Dinner", time: "18:00", done: false, school: false, kids: [] } ] },
+    { date: localDay(2), meals: [] },
+  ];
+  const chores = [
+    { id: 1, name: "Feed the fish", due: localDay(-1) + "T23:59:59", date_only: true, assigned: "Sam", assigned_id: 6, paused_until: null, state: "overdue" },
+    { id: 2, name: "Walk the dog", due: localDay(0) + "T19:00:00", date_only: false, assigned: "Alex", assigned_id: 1, paused_until: null, state: "today" },
+    { id: 3, name: "Trash, Recycling and Compost", due: localDay(1) + "T20:27:30", date_only: false, assigned: "", assigned_id: null, paused_until: null, state: "soon" },
+    { id: 4, name: "Scoop Litter Box", due: localDay(2) + "T23:59:59", date_only: true, assigned: "Ada", assigned_id: 5, paused_until: null, state: "soon" },
+    { id: 5, name: "Clean the pool", due: null, date_only: false, assigned: "", assigned_id: null, paused_until: localDay(60), state: "paused" },
+  ];
+  const item = (id, name, amount_text, due, location) => ({ id, name, amount: 1, amount_text, due, location });
+  const states = {
+    "todo.basil_shopping_list": { entity_id: "todo.basil_shopping_list", state: "4", attributes: { friendly_name: "Basil Shopping List", list_id: 1, supported_features: 71, items: shopItems } },
+    "todo.basil_hardware": { entity_id: "todo.basil_hardware", state: "0", attributes: { friendly_name: "Basil Hardware", list_id: 2, supported_features: 0, items: [{ id: 9, name: "Screws", note: "", amount: 1, amount_text: "", group: "", done: false }] } },
+    "sensor.basil_expired": { state: "2", attributes: { items: [item(1444, "Pierogi", "1 Item", localDay(-7), "Fridge"), item(1462, "Leftover yellow rice", "1 Container", localDay(-1), "Fridge")] } },
+    "sensor.basil_overdue": { state: "1", attributes: { items: [item(332, "Pasta Salad Mix", "3 Items", localDay(-3), "Kitchen")] } },
+    "sensor.basil_due_soon": { state: "3", attributes: { items: [item(317, "Bread", "4 Items", localDay(0), "Kitchen"), item(272, "Croissant Loaf", "2 Items", localDay(1), "Kitchen"), item(12, "Milk", "1 Gallon", localDay(4), "Fridge")] } },
+    "sensor.basil_low_stock": { state: "2", attributes: { items: [item(335, "Distilled Water", "1 Item short", null, "Kitchen"), item(193, "Kraft Parmesan Cheese", "1 Item short", null, "Fridge")] } },
+    "sensor.basil_meals_today": { state: "3", attributes: { items: meals[0].meals, days: meals } },
+    "todo.basil_chores": { state: "5", attributes: { supported_features: 4, items: chores } },
+  };
+  const entities = {};
+  const tk = { "todo.basil_shopping_list": "shopping_list", "todo.basil_hardware": "shopping_list", "sensor.basil_expired": "expired", "sensor.basil_overdue": "overdue",
+    "sensor.basil_due_soon": "due_soon", "sensor.basil_low_stock": "low_stock", "sensor.basil_meals_today": "meals_today", "todo.basil_chores": "chores" };
+  for (const [entity_id, translation_key] of Object.entries(tk)) { entities[entity_id] = { entity_id, platform: "basil", translation_key }; states[entity_id].entity_id = entity_id; }
+
+  window.serviceCalls = [];
+  let hass = {
+    states, entities, locale: { language: "en-US" }, themes: { darkMode: dark },
+    callService: async (domain, service, data) => {
+      serviceCalls.push([domain, service, data]);
+      await new Promise((r) => setTimeout(r, 400));
+      const s = states[data.entity_id];
+      if (service === "update_item" && data.entity_id.startsWith("todo.basil_shopping")) {
+        const items = s.attributes.items.map((i) => (String(i.id) === data.item ? { ...i, done: data.status === "completed" } : i));
+        update(data.entity_id, { ...s, attributes: { ...s.attributes, items } });
+      } else if (service === "add_item") {
+        update(data.entity_id, { ...s, attributes: { ...s.attributes, items: [{ id: Date.now(), name: data.item, note: "", amount: 1, amount_text: "", group: "", done: false }, ...s.attributes.items] } });
+      } else if (service === "remove_completed_items") {
+        update(data.entity_id, { ...s, attributes: { ...s.attributes, items: s.attributes.items.filter((i) => !i.done) } });
+      } else if (service === "update_item") {
+        update(data.entity_id, { ...s, attributes: { ...s.attributes, items: s.attributes.items.filter((c) => String(c.id) !== data.item) } });
+      }
+    },
+  };
+  const cards = {
+    shop: {}, stock: {}, meals: { days: 3 }, chores: { show: "soon" }, meals1: {},
+    shopview: { entity: "todo.basil_hardware" }, nochores: { entity: "todo.basil_nothing" },
+  };
+  function update(entity_id, state) {
+    hass = { ...hass, states: { ...hass.states, [entity_id]: state } };
+    Object.assign(states, { [entity_id]: state });
+    for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
+  }
+  customElements.whenDefined("basil-chores-card").then(() => {
+    for (const [id, config] of Object.entries(cards)) {
+      const el = document.getElementById(id);
+      el.setConfig(config);
+      el.hass = hass;
+    }
+  });
+</script>
+<script type="module" src="../custom_components/basil/www/basil-cards.js"></script>
+</body>
+</html>
