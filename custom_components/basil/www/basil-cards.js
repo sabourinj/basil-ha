@@ -316,7 +316,8 @@ class BasilCard extends HTMLElement {
   }
 
   getGridOptions() {
-    return { columns: 6, min_columns: 3, rows: "auto", min_rows: 2 };
+    // full width by default in a sections view; still narrows to a quarter, where rows stack
+    return { columns: "full", min_columns: 3, rows: "auto", min_rows: 2 };
   }
 
   static getConfigElement() {
@@ -699,10 +700,17 @@ class BasilChoresCard extends BasilCard {
       .map((c) => {
         const [tag, cls] = CHORE_TAG[c.state] || ["", ""];
         const sub = [this._when(c), this._config.show_assigned && c.assigned ? `${c.assigned}’s turn` : ""].filter(Boolean).join(" · ");
-        return `<div class="row chore ${this._isBusy(c.id) ? "busy" : ""}">
+        // ticked while Basil records it; then it drops off, or moves to its next due day
+        const busy = this._isBusy(c.id);
+        const tick = !canDo
+          ? ""
+          : c.state === "paused"
+            ? `<span class="tick" aria-hidden="true" style="visibility: hidden"></span>`
+            : `<button class="tick" data-act="done" data-uid="${esc(c.id)}" role="checkbox" aria-checked="${busy ? "true" : "false"}" aria-label="Done: ${esc(c.name)}"><ha-icon icon="mdi:check"></ha-icon></button>`;
+        return `<div class="row chore ${busy ? "busy done" : ""}">
+          ${tick}
           <div class="main"><div class="name">${esc(c.name)}</div><div class="sub ${cls === "muted" ? "" : cls}">${esc(sub)}</div></div>
           ${tag ? `<span class="tag ${cls}">${esc(tag)}</span>` : ""}
-          ${canDo && c.state !== "paused" ? `<button class="pill icon" data-act="done" data-uid="${esc(c.id)}" aria-label="Done: ${esc(c.name)}"><ha-icon icon="mdi:check"></ha-icon><span>Done</span></button>` : ""}
         </div>`;
       })
       .join("");
@@ -770,7 +778,7 @@ const CARDS = [
   ["basil-shopping-list-card", BasilShoppingListCard, "Basil shopping list", "The shopping list: tick things off and add to it."],
   ["basil-stock-card", BasilStockCard, "Basil stock", "What's expired, overdue, due soon or running low."],
   ["basil-meals-card", BasilMealsCard, "Basil meal plan", "Today's meals, or the next few days."],
-  ["basil-chores-card", BasilChoresCard, "Basil chores", "Chores due, with a Done button."],
+  ["basil-chores-card", BasilChoresCard, "Basil chores", "Chores due: tick one off when it's done."],
 ];
 
 if (!customElements.get("basil-card-editor")) customElements.define("basil-card-editor", BasilCardEditor);

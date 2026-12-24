@@ -20,15 +20,16 @@ Part of [Basil](https://github.com/sabourinj/Basil). Questions and ideas go in t
 | **Basil shopping list** | The list by product group, with amounts and notes, and what's already in the cart | Tick things off, add to the list, clear what's in the cart |
 | **Basil stock** | What's expired, overdue, due soon or low, with where it's kept | Look |
 | **Basil meal plan** | Today's meals, or the next few days, by section; school meals with who's having them | Look |
-| **Basil chores** | Chores due today and overdue (or the next few days, or all of them), and whose turn it is | Tap **Done** |
+| **Basil chores** | Chores due today and overdue (or the next few days, or all of them), and whose turn it is | Tick one off when it's done |
 
 The cards come with the integration and load by themselves: there's no dashboard resource to add. Each finds
 its own entity, so a card needs no settings, though each has a few (see below).
 
 They take the dashboard theme's colours, or Basil's own with `basil_colors: true`: Basil's cream with plum ink,
 or its deep plum when Home Assistant is in dark mode, with Basil's sage green and its type (Plus Jakarta Sans,
-and JetBrains Mono for labels). They stack their rows on a narrow column, scroll inside a card given a fixed
-height, and keep what you're typing in the add box when the list changes underneath it.
+and JetBrains Mono for labels). In a sections view they start full width. They stack their rows when
+narrowed to a column, scroll inside a card given a fixed height, and keep what you're typing in the add box
+when the list changes underneath it.
 
 The integration makes these entities, which work with Home Assistant's own cards and automations too:
 
@@ -148,7 +149,7 @@ who tapped it. Chores with no one's turn are recorded as done by the Home Assist
 
 * **Days counted as due soon** (5): how far ahead `sensor.basil_due_soon` looks.
 * **Days of the meal plan to fetch** (7).
-* **Seconds between updates** (60). Ticks and **Done** taps update straight away.
+* **Seconds between updates** (60). Ticks update straight away.
 
 Basil's leaf is the integration's icon, in `custom_components/basil/brand/` (Home Assistant 2026.3 and later
 show it). It appears once Basil is installed: in the Marketplace, Devices & services and Settings › Updates.
