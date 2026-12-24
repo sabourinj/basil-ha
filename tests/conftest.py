@@ -112,13 +112,14 @@ class FakeApi:
     async def chores(self):
         return [
             {"chore_id": 2, "chore_name": "Feed the cat", "next_estimated_execution_time": f"{day(-1)} 07:00:00",
-             "last_tracked_time": f"{day(-2)} 07:05:00",
+             "last_tracked_time": f"{day(-1)} 07:05:00",
              "track_date_only": 0, "next_execution_assigned_to_user_id": 6, "is_paused": 0,
              "next_execution_assigned_user": {"id": 6, "username": "someone@example.com", "display_name": "Sam"}},
             {"chore_id": 3, "chore_name": "Water plants", "next_estimated_execution_time": f"{day(3)} 00:00:00",
+             "last_tracked_time": f"{day(-1)} 00:00:00",
              "track_date_only": 1, "next_execution_assigned_to_user_id": None, "is_paused": 0},
             {"chore_id": 4, "chore_name": "Clean gutters", "next_estimated_execution_time": "2999-12-31 23:59:59",
-             "track_date_only": 1, "is_paused": 0},
+             "track_date_only": 1, "is_paused": 0, "last_tracked_time": "2025-01-05 10:00:00"},
             {"chore_id": 5, "chore_name": "Pool", "next_estimated_execution_time": f"{day(0)} 09:00:00",
              "track_date_only": 0, "is_paused": 1, "paused_until": day(60)},
         ]
@@ -141,6 +142,11 @@ class FakeApi:
     async def execute_chore(self, chore_id, done_by=None, skipped=False):
         self.calls.append(("execute", chore_id, done_by) + (("skipped",) if skipped else ()))
 
+    async def chores_done_since(self, since):
+        # the cat's last time in the log; Water plants was only skipped, which the log query leaves out
+        return [{"chore_id": 2, "tracked_time": f"{day(-2)} 07:05:00", "skipped": 0, "undone": 0},
+                {"chore_id": 2, "tracked_time": f"{day(-4)} 07:00:00", "skipped": 0, "undone": 0}]
+
     async def chore_definitions(self):
         return [{"id": 2, "name": "Feed the cat", "description": "Half a scoop"}, {"id": 3, "name": "Water plants"}]
 
@@ -149,7 +155,7 @@ class FakeApi:
             {"product_id": 13, "amount": 2, "amount_aggregated": 2, "amount_opened": 0, "best_before_date": day(1),
              "product": {"id": 13, "name": "Bread", "location_id": 5, "qu_id_stock": 2, "product_group_id": 4,
                          "picture_file_name": "bread.jpg"}},
-            {"product_id": 20, "amount": 3, "amount_aggregated": 3, "amount_opened": 1,
+            {"product_id": 20, "amount": 0, "amount_aggregated": 3, "amount_opened": 1,
              "best_before_date": "2999-12-31", "product": {"id": 20, "name": "Salt", "location_id": 5,
                                                           "qu_id_stock": 3}},
         ]

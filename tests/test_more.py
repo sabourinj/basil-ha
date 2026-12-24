@@ -37,7 +37,10 @@ async def test_more_entities(hass: HomeAssistant, fake_api, entry) -> None:
     chores = {c["name"]: c for c in hass.states.get("sensor.basil_chores").attributes["items"]}
     assert chores["Feed the cat"]["description"] == "Half a scoop"
     assert chores["Feed the cat"]["last_done"] == f"{day(-2)}T07:05:00"
+    # a skip (Water plants, yesterday) isn't done; a time older than the log read is kept (Clean gutters)
     assert chores["Water plants"]["description"] == "" and chores["Water plants"]["last_done"] is None
+    assert chores["Clean gutters"]["last_done"] == "2025-01-05T10:00:00"
+    assert (bread["own_amount"], salt["amount"], salt["own_amount"]) == (2, 3, 0)
     meals = hass.states.get("sensor.basil_meals_planned").attributes["items"]
     assert [(m["date"], m["section_id"], m["title"]) for m in meals][0] == (day(0), 2, "Pizza day")
 

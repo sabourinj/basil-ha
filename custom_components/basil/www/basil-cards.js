@@ -7,7 +7,7 @@
  * dashboard theme's colours.
  */
 
-const BASIL_CARDS_VERSION = "0.3.1";
+const BASIL_CARDS_VERSION = "0.3.2";
 
 const esc = (value) =>
   String(value ?? "").replace(

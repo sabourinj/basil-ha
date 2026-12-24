@@ -156,6 +156,8 @@ def stock_current(rows: list[dict], locations: list[dict], units: list[dict], pi
                 "name": product.get("name") or f"Product {pid}",
                 "amount": _num(amount),
                 "amount_text": f"{amount_text(amount)} {unit_name(unit, amount)}".strip(),
+                # a parent product's amount counts its sub-products; this is its own
+                "own_amount": _num(r.get("amount")),
                 "opened": _num(r.get("amount_opened_aggregated", r.get("amount_opened"))),
                 "unit": (unit or {}).get("name") or "",
                 "unit_id": int(product["qu_id_stock"]) if product.get("qu_id_stock") else None,
@@ -267,12 +269,28 @@ def chore_state(c: dict, now: datetime) -> str:
     return "later"
 
 
-def chores(rows: list[dict], now: datetime, definitions: list[dict] | None = None) -> list[dict]:
+def chores(
+    rows: list[dict],
+    now: datetime,
+    definitions: list[dict] | None = None,
+    done: list[dict] | None = None,
+    done_since: str | None = None,
+) -> list[dict]:
+    """done: the chore log's rows since done_since that weren't skipped or undone. /chores' last_tracked_time
+    counts a skip, so when each chore was last done comes from them; /chores' is kept only when it's older
+    than done_since, so it can't be a skip the log left out."""
     about = {int(d["id"]): d for d in definitions or [] if d.get("id") is not None}
+    last_done: dict[int, str] = {}
+    for entry in done or []:
+        cid, when = int(entry.get("chore_id") or 0), str(entry.get("tracked_time") or "")
+        if when > last_done.get(cid, ""):
+            last_done[cid] = when
     out = []
     for c in rows:
         cid = int(c.get("chore_id") or c.get("id"))
-        last = c.get("last_tracked_time")
+        last = last_done.get(cid)
+        if not last and (done_since is None or str(c.get("last_tracked_time") or "") < done_since):
+            last = c.get("last_tracked_time")
         when = c.get("next_estimated_execution_time")
         scheduled = bool(when) and not str(when).startswith(NEVER)
         user = c.get("next_execution_assigned_user") or {}

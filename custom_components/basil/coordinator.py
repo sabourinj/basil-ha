@@ -37,6 +37,7 @@ _LOGGER = logging.getLogger(__name__)
 
 LEVELS = ("none", "view", "edit", "manage")
 NAMES_MAX_AGE = 1800  # seconds
+DONE_LOG_DAYS = 90  # how far back the chore log is read for when each chore was last done
 
 
 @dataclass
@@ -134,8 +135,11 @@ class BasilCoordinator(DataUpdateCoordinator[BasilData]):
             data.meal_days = shape.meal_days(entries, sections, self._recipes, self._products, today, days)
 
         async def chores() -> None:
-            current, definitions = await asyncio.gather(self.api.chores(), self.api.chore_definitions())
-            data.chores = shape.chores(current, now, definitions)
+            since = (today - timedelta(days=DONE_LOG_DAYS)).isoformat()
+            current, definitions, done = await asyncio.gather(
+                self.api.chores(), self.api.chore_definitions(), self.api.chores_done_since(since)
+            )
+            data.chores = shape.chores(current, now, definitions, done, since)
 
         jobs = {MODULE_SHOPPING: shopping, MODULE_STOCK: stock, MODULE_RECIPES: recipes, MODULE_MEAL_PLAN: meals,
                 MODULE_CHORES: chores}

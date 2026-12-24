@@ -131,6 +131,10 @@ class BasilApi:
     async def chores(self) -> list[dict]:
         return await self.get("/chores")
 
+    async def chores_done_since(self, day: str) -> list[dict]:
+        """Chores done (not skipped or undone) since that day, from the chore log."""
+        return await self.get("/objects/chores_log", params=query("skipped=0", "undone=0", f"tracked_time>={day}"))
+
     async def chore_definitions(self) -> list[dict]:
         """The chores themselves, for what /chores leaves out, like the description."""
         return await self.get("/objects/chores")
