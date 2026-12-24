@@ -131,6 +131,10 @@ class BasilApi:
     async def chores(self) -> list[dict]:
         return await self.get("/chores")
 
+    async def chore_definitions(self) -> list[dict]:
+        """The chores themselves, for what /chores leaves out, like the description."""
+        return await self.get("/objects/chores")
+
     async def stock_current(self) -> list[dict]:
         """Every product in stock, with its amount, next due date and product."""
         return await self.get("/stock")

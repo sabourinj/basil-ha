@@ -157,6 +157,9 @@ def stock_current(rows: list[dict], locations: list[dict], units: list[dict], pi
                 "amount": _num(amount),
                 "amount_text": f"{amount_text(amount)} {unit_name(unit, amount)}".strip(),
                 "opened": _num(r.get("amount_opened_aggregated", r.get("amount_opened"))),
+                "unit": (unit or {}).get("name") or "",
+                "unit_id": int(product["qu_id_stock"]) if product.get("qu_id_stock") else None,
+                "group_id": int(product["product_group_id"]) if product.get("product_group_id") else None,
                 "due": None if _never(due) else due,
                 "location": loc_names.get(int(product.get("location_id") or 0), ""),
                 "picture_url": picture("productpictures", product.get("picture_file_name")),
@@ -226,6 +229,7 @@ def meal_days(
                 "title": title,
                 "note": note if kind != "note" and note != title else "",
                 "section": s.get("name") or "",
+                "section_id": int(e["section_id"]) if e.get("section_id") is not None else None,
                 "time": s.get("time_info") or "",
                 "sort": int(s.get("sort_number") or 0),
                 "done": str(e.get("done")) in ("1", "True", "true"),
@@ -263,15 +267,18 @@ def chore_state(c: dict, now: datetime) -> str:
     return "later"
 
 
-def chores(rows: list[dict], now: datetime) -> list[dict]:
+def chores(rows: list[dict], now: datetime, definitions: list[dict] | None = None) -> list[dict]:
+    about = {int(d["id"]): d for d in definitions or [] if d.get("id") is not None}
     out = []
     for c in rows:
+        cid = int(c.get("chore_id") or c.get("id"))
+        last = c.get("last_tracked_time")
         when = c.get("next_estimated_execution_time")
         scheduled = bool(when) and not str(when).startswith(NEVER)
         user = c.get("next_execution_assigned_user") or {}
         out.append(
             {
-                "id": int(c.get("chore_id") or c.get("id")),
+                "id": cid,
                 "name": c.get("chore_name") or f"Chore {c.get('chore_id')}",
                 "due": str(when).replace(" ", "T") if scheduled else None,
                 "date_only": str(c.get("track_date_only")) in ("1", "True", "true"),
@@ -282,6 +289,8 @@ def chores(rows: list[dict], now: datetime) -> list[dict]:
                 ),
                 "paused_until": c.get("paused_until") if str(c.get("is_paused")) in ("1", "True", "true") else None,
                 "state": chore_state(c, now),
+                "description": (about.get(cid) or {}).get("description") or "",
+                "last_done": str(last).replace(" ", "T") if last else None,
             }
         )
     order = {"overdue": 0, "today": 1, "soon": 2, "later": 3, "none": 4, "paused": 5}

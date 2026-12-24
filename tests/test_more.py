@@ -31,6 +31,15 @@ async def test_more_entities(hass: HomeAssistant, fake_api, entry) -> None:
     bread, salt = stock.attributes["items"]
     assert bread["name"] == "Bread" and bread["picture_url"].startswith("/api/basil/pictures/")
     assert salt["due"] is None and salt["opened"] == 1 and salt["picture_url"] is None
+    assert (bread["group_id"], bread["unit"], bread["unit_id"]) == (4, "Item", 2) and salt["group_id"] is None
+
+    # what automations moved over from grocy's integration read
+    chores = {c["name"]: c for c in hass.states.get("sensor.basil_chores").attributes["items"]}
+    assert chores["Feed the cat"]["description"] == "Half a scoop"
+    assert chores["Feed the cat"]["last_done"] == f"{day(-2)}T07:05:00"
+    assert chores["Water plants"]["description"] == "" and chores["Water plants"]["last_done"] is None
+    meals = hass.states.get("sensor.basil_meals_planned").attributes["items"]
+    assert [(m["date"], m["section_id"], m["title"]) for m in meals][0] == (day(0), 2, "Pizza day")
 
     recipes = hass.states.get("sensor.basil_recipes").attributes["items"]
     assert [(r["name"], r["in_stock"], r["missing"]) for r in recipes] == [("Apple pie", False, 2), ("Lasagna", True, 0)]

@@ -134,7 +134,8 @@ class BasilCoordinator(DataUpdateCoordinator[BasilData]):
             data.meal_days = shape.meal_days(entries, sections, self._recipes, self._products, today, days)
 
         async def chores() -> None:
-            data.chores = shape.chores(await self.api.chores(), now)
+            current, definitions = await asyncio.gather(self.api.chores(), self.api.chore_definitions())
+            data.chores = shape.chores(current, now, definitions)
 
         jobs = {MODULE_SHOPPING: shopping, MODULE_STOCK: stock, MODULE_RECIPES: recipes, MODULE_MEAL_PLAN: meals,
                 MODULE_CHORES: chores}

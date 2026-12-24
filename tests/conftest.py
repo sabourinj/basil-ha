@@ -112,6 +112,7 @@ class FakeApi:
     async def chores(self):
         return [
             {"chore_id": 2, "chore_name": "Feed the cat", "next_estimated_execution_time": f"{day(-1)} 07:00:00",
+             "last_tracked_time": f"{day(-2)} 07:05:00",
              "track_date_only": 0, "next_execution_assigned_to_user_id": 6, "is_paused": 0,
              "next_execution_assigned_user": {"id": 6, "username": "someone@example.com", "display_name": "Sam"}},
             {"chore_id": 3, "chore_name": "Water plants", "next_estimated_execution_time": f"{day(3)} 00:00:00",
@@ -140,10 +141,13 @@ class FakeApi:
     async def execute_chore(self, chore_id, done_by=None, skipped=False):
         self.calls.append(("execute", chore_id, done_by) + (("skipped",) if skipped else ()))
 
+    async def chore_definitions(self):
+        return [{"id": 2, "name": "Feed the cat", "description": "Half a scoop"}, {"id": 3, "name": "Water plants"}]
+
     async def stock_current(self):
         return [
             {"product_id": 13, "amount": 2, "amount_aggregated": 2, "amount_opened": 0, "best_before_date": day(1),
-             "product": {"id": 13, "name": "Bread", "location_id": 5, "qu_id_stock": 2,
+             "product": {"id": 13, "name": "Bread", "location_id": 5, "qu_id_stock": 2, "product_group_id": 4,
                          "picture_file_name": "bread.jpg"}},
             {"product_id": 20, "amount": 3, "amount_aggregated": 3, "amount_opened": 1,
              "best_before_date": "2999-12-31", "product": {"id": 20, "name": "Salt", "location_id": 5,
