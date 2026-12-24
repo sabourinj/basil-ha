@@ -8,9 +8,10 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 
-from .const import CARDS_URL, DOMAIN
+from .const import CARDS_PATH, CARDS_URL, DOMAIN
 
-CARDS_FILE = Path(__file__).parent / "www" / "basil-cards.js"
+# the cards and the fonts they load for Basil's look
+WWW = Path(__file__).parent / "www"
 
 
 async def async_register_cards(hass: HomeAssistant, version: str) -> None:
@@ -19,6 +20,6 @@ async def async_register_cards(hass: HomeAssistant, version: str) -> None:
     if hass.data.get(key):
         return
     hass.data[key] = True
-    await hass.http.async_register_static_paths([StaticPathConfig(CARDS_URL, str(CARDS_FILE), False)])
+    await hass.http.async_register_static_paths([StaticPathConfig(CARDS_PATH, str(WWW), False)])
     # the version makes browsers fetch the new cards after an update
     add_extra_js_url(hass, f"{CARDS_URL}?v={version}")

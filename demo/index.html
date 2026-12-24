@@ -15,25 +15,48 @@
   body.dark { --primary-background-color: #111; --card-background-color: #1c1c1c; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
     --secondary-background-color: #282828; --divider-color: rgba(255,255,255,.12); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+  .grid.narrow { grid-template-columns: repeat(auto-fill, 240px); }
+  h3 { font: 600 13px monospace; color: var(--secondary-text-color); margin: 18px 0 8px; }
   .label { font: 12px monospace; color: var(--secondary-text-color); margin: 0 0 4px 4px; }
 </style>
 </head>
 <body>
+<h3>Theme colours</h3>
 <div class="grid">
-  <div><div class="label">custom:basil-shopping-list-card</div><basil-shopping-list-card id="shop"></basil-shopping-list-card></div>
-  <div><div class="label">custom:basil-stock-card</div><basil-stock-card id="stock"></basil-stock-card></div>
-  <div><div class="label">custom:basil-meals-card (days: 3)</div><basil-meals-card id="meals"></basil-meals-card></div>
-  <div><div class="label">custom:basil-chores-card (show: soon)</div><basil-chores-card id="chores"></basil-chores-card></div>
-  <div><div class="label">custom:basil-meals-card</div><basil-meals-card id="meals1"></basil-meals-card></div>
-  <div><div class="label">View-only list, no entity</div><basil-shopping-list-card id="shopview"></basil-shopping-list-card>
-    <div style="height:12px"></div><basil-chores-card id="nochores"></basil-chores-card></div>
+  <div><basil-shopping-list-card data-config='{}'></basil-shopping-list-card></div>
+  <div><basil-stock-card data-config='{}'></basil-stock-card></div>
+  <div><basil-meals-card data-config='{"days": 3}'></basil-meals-card></div>
+  <div><basil-chores-card data-config='{"show": "soon"}'></basil-chores-card></div>
+</div>
+<h3>basil_colors: true</h3>
+<div class="grid">
+  <div><basil-shopping-list-card data-config='{"basil_colors": true}'></basil-shopping-list-card></div>
+  <div><basil-stock-card data-config='{"basil_colors": true}'></basil-stock-card></div>
+  <div><basil-meals-card data-config='{"days": 3, "basil_colors": true}'></basil-meals-card></div>
+  <div><basil-chores-card data-config='{"show": "soon", "basil_colors": true}'></basil-chores-card></div>
+</div>
+<h3>Hard cases</h3>
+<div class="grid narrow">
+  <div><div class="label">240px, long list, max_height 260</div><basil-shopping-list-card data-config='{"entity": "todo.basil_big", "max_height": 260}'></basil-shopping-list-card></div>
+  <div><div class="label">240px chores</div><basil-chores-card data-config='{"show": "all", "basil_colors": true}'></basil-chores-card></div>
+  <div><div class="label">240px meals</div><basil-meals-card data-config='{"basil_colors": true}'></basil-meals-card></div>
+  <div><div class="label">fixed 220px tall (sections view rows)</div><div style="height:220px"><basil-stock-card data-config='{"max_items": 20}'></basil-stock-card></div></div>
+  <div><div class="label">not a Basil entity / unavailable / missing</div>
+    <basil-meals-card data-config='{"entity": "sensor.outside_temp"}'></basil-meals-card><div style="height:8px"></div>
+    <basil-chores-card data-config='{"entity": "todo.basil_off"}'></basil-chores-card><div style="height:8px"></div>
+    <basil-shopping-list-card data-config='{"entity": "todo.nope"}'></basil-shopping-list-card></div>
+  <div><div class="label">view only, long words</div><basil-shopping-list-card data-config='{"entity": "todo.basil_hardware"}'></basil-shopping-list-card></div>
 </div>
 <script>
   // Stand-ins for Home Assistant's own elements
   customElements.define("ha-card", class extends HTMLElement {
-    connectedCallback() { Object.assign(this.style, { display: "block", background: "var(--card-background-color)", borderRadius: "12px", border: "1px solid var(--divider-color)" }); }
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>:host { display: block; background: var(--ha-card-background, var(--card-background-color));
+        border-radius: var(--ha-card-border-radius, 12px); border: var(--ha-card-border-width, 1px) solid var(--divider-color); color: var(--primary-text-color); }</style><slot></slot>`;
+    }
   });
-  const GLYPHS = { "mdi:check": "✓", "mdi:cart": "🛒", "mdi:fridge-outline": "🧊", "mdi:silverware-fork-knife": "🍴", "mdi:broom": "🧹", "mdi:sprout": "🌱" };
+  const GLYPHS = { "mdi:plus": "+", "mdi:check": "✓", "mdi:cart": "🛒", "mdi:fridge-outline": "🧊", "mdi:silverware-fork-knife": "🍴", "mdi:broom": "🧹", "mdi:sprout": "🌱" };
   customElements.define("ha-icon", class extends HTMLElement {
     static observedAttributes = ["icon"];
     attributeChangedCallback() { this.textContent = GLYPHS[this.getAttribute("icon")] || "•"; this.style.lineHeight = "1"; }
@@ -78,8 +101,16 @@
     "sensor.basil_meals_today": { state: "3", attributes: { items: meals[0].meals, days: meals } },
     "todo.basil_chores": { state: "5", attributes: { supported_features: 4, items: chores } },
   };
+  const long = "Extra-sharp aged white cheddar cheese, the big block from the warehouse store";
+  const big = Array.from({ length: 24 }, (_, i) => ({ id: 1000 + i, name: i === 3 ? long : `Item number ${i + 1}`, note: i === 5 ? "ask for the one with the green label, not the blue" : "",
+    amount: 1, amount_text: i % 4 ? "1 Item" : "12 Pieces", group: ["Produce", "Dairy", "Bakery & Bread", "Frozen Foods & Ice Cream Novelties"][i % 4], done: i > 20 }));
+  states["todo.basil_big"] = { entity_id: "todo.basil_big", state: "21", attributes: { friendly_name: "Basil Big Monthly Warehouse Club Run", list_id: 3, supported_features: 71, items: big } };
+  states["todo.basil_hardware"].attributes.items.push({ id: 10, name: "Supercalifragilisticexpialidociousnessgadgetwidgets", note: "", amount: 1, amount_text: "1000000 Pieces", group: "", done: false });
+  states["todo.basil_off"] = { entity_id: "todo.basil_off", state: "unavailable", attributes: {} };
+  states["sensor.outside_temp"] = { entity_id: "sensor.outside_temp", state: "41", attributes: { unit_of_measurement: "°F" } };
+  states["sensor.basil_overdue"].attributes.items.push(...Array.from({ length: 9 }, (_, i) => item(400 + i, `Overdue thing ${i + 1}`, "2 Items", localDay(-30 - i), "Basement chest freezer")));
   const entities = {};
-  const tk = { "todo.basil_shopping_list": "shopping_list", "todo.basil_hardware": "shopping_list", "sensor.basil_expired": "expired", "sensor.basil_overdue": "overdue",
+  const tk = { "todo.basil_big": "shopping_list", "todo.basil_off": "chores", "todo.basil_shopping_list": "shopping_list", "todo.basil_hardware": "shopping_list", "sensor.basil_expired": "expired", "sensor.basil_overdue": "overdue",
     "sensor.basil_due_soon": "due_soon", "sensor.basil_low_stock": "low_stock", "sensor.basil_meals_today": "meals_today", "todo.basil_chores": "chores" };
   for (const [entity_id, translation_key] of Object.entries(tk)) { entities[entity_id] = { entity_id, platform: "basil", translation_key }; states[entity_id].entity_id = entity_id; }
 
@@ -102,19 +133,15 @@
       }
     },
   };
-  const cards = {
-    shop: {}, stock: {}, meals: { days: 3 }, chores: { show: "soon" }, meals1: {},
-    shopview: { entity: "todo.basil_hardware" }, nochores: { entity: "todo.basil_nothing" },
-  };
+  const cards = () => document.querySelectorAll("[data-config]");
   function update(entity_id, state) {
     hass = { ...hass, states: { ...hass.states, [entity_id]: state } };
     Object.assign(states, { [entity_id]: state });
-    for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
+    for (const el of cards()) el.hass = hass;
   }
   customElements.whenDefined("basil-chores-card").then(() => {
-    for (const [id, config] of Object.entries(cards)) {
-      const el = document.getElementById(id);
-      el.setConfig(config);
+    for (const el of cards()) {
+      el.setConfig(JSON.parse(el.dataset.config));
       el.hass = hass;
     }
   });

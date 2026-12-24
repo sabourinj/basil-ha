@@ -19,4 +19,5 @@ MODULE_CHORES = "chores"
 MODULES = (MODULE_STOCK, MODULE_SHOPPING, MODULE_MEAL_PLAN, MODULE_CHORES)
 
 # Where the cards are served from
-CARDS_URL = "/basil_cards/basil-cards.js"
+CARDS_PATH = "/basil_cards"
+CARDS_URL = f"{CARDS_PATH}/basil-cards.js"

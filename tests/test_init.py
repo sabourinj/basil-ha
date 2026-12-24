@@ -60,6 +60,15 @@ async def test_entities(hass: HomeAssistant, fake_api, entry) -> None:
     assert any(CARDS_URL in url for url in hass.data["frontend_extra_module_url"].urls)
 
 
+async def test_cards_and_fonts_are_served(hass: HomeAssistant, fake_api, entry, hass_client) -> None:
+    await setup(hass, entry)
+    client = await hass_client()
+    res = await client.get(CARDS_URL)
+    assert res.status == 200 and "basil-shopping-list-card" in await res.text()
+    res = await client.get(CARDS_URL.replace("basil-cards.js", "fonts/PlusJakartaSans.ttf"))
+    assert res.status == 200 and len(await res.read()) > 100_000
+
+
 async def test_tick_add_and_remove(hass: HomeAssistant, fake_api, entry) -> None:
     await setup(hass, entry)
     await hass.services.async_call(

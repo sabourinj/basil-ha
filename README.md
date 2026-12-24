@@ -2,7 +2,9 @@
 
 ### *The shopping list, what needs using up, today's meals and the chores due, on your Home Assistant dashboard.*
 
-![The four Basil cards: the shopping list, stock, the meal plan and chores](docs/cards.jpg)
+![The four Basil cards: the shopping list, stock, the meal plan and chores, in the dashboard's own colours](docs/cards.jpg)
+
+![The same cards with basil_colors: true, in Basil's deep plum](docs/cards-basil.jpg)
 
 This is an integration for [Home Assistant](https://www.home-assistant.io/) that reads your
 [Basil Server](https://github.com/sabourinj/basil-server), and four dashboard cards that show what it reads.
@@ -22,6 +24,11 @@ Part of [Basil](https://github.com/sabourinj/Basil). Questions and ideas go in t
 
 The cards come with the integration and load by themselves: there's no dashboard resource to add. Each finds
 its own entity, so a card needs no settings, though each has a few (see below).
+
+They take the dashboard theme's colours, or Basil's own with `basil_colors: true`: Basil's cream with plum ink,
+or its deep plum when Home Assistant is in dark mode, with Basil's sage green and its type (Plus Jakarta Sans,
+and JetBrains Mono for labels). They stack their rows on a narrow column, scroll inside a card given a fixed
+height, and keep what you're typing in the add box when the list changes underneath it.
 
 The integration makes these entities, which work with Home Assistant's own cards and automations too:
 
@@ -81,11 +88,17 @@ type: custom:basil-shopping-list-card
 ```yaml
 type: custom:basil-meals-card
 days: 3
+basil_colors: true
 ```
 
 ## Card options
 
-All are optional.
+All are optional. Every card takes these two:
+
+| Option | Default | |
+|---|---|---|
+| `basil_colors` | `false` | Basil's colours and type in place of the theme's |
+| `max_height` | none | The most height before the card scrolls, like `400px` or `400` (handy for a long shopping list) |
 
 **`custom:basil-shopping-list-card`**
 

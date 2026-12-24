@@ -2,9 +2,12 @@
  * Basil cards for Home Assistant dashboards: the shopping list, stock that needs using up, the meal plan and
  * chores due. They read the Basil integration's entities, so the API key stays in Home Assistant and each card
  * finds its entity by itself. The integration loads this file on every dashboard: there's no resource to add.
+ *
+ * Every card takes basil_colors: true for Basil's own plum and cream, sage green and type, in place of the
+ * dashboard theme's colours.
  */
 
-const BASIL_CARDS_VERSION = "0.1.0";
+const BASIL_CARDS_VERSION = "0.2.0";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -13,8 +16,10 @@ const esc = (value) =>
   );
 
 const TODO_CREATE = 1;
-const TODO_UPDATE = 4;
 const TODO_DELETE = 2;
+const TODO_UPDATE = 4;
+// A tap waits this long for Basil's answer before the row stops looking busy
+const BUSY_MS = 10000;
 
 /** The Basil entity with this translation key: the integration's entities say which they are. */
 function findBasil(hass, translationKey, domain) {
@@ -35,6 +40,7 @@ function findBasil(hass, translationKey, domain) {
 }
 
 const unavailable = (s) => !s || s.state === "unavailable" || s.state === "unknown";
+const list = (v) => (Array.isArray(v) ? v : []);
 
 function localDay(d = new Date()) {
   const p = (n) => String(n).padStart(2, "0");
@@ -43,8 +49,10 @@ function localDay(d = new Date()) {
 
 function parseDay(s) {
   const [y, m, d] = String(s).slice(0, 10).split("-").map(Number);
-  return new Date(y, m - 1, d);
+  return new Date(y, (m || 1) - 1, d || 1);
 }
+
+const validDay = (s) => /^\d{4}-\d{2}-\d{2}/.test(String(s || ""));
 
 function daysFromToday(s) {
   return Math.round((parseDay(s) - parseDay(localDay())) / 86400000);
@@ -56,91 +64,232 @@ function lang(hass) {
 
 /** "Today", "Tomorrow", "Yesterday", "Friday", "Dec 31" */
 function dayWords(hass, s, { long = false } = {}) {
+  if (!validDay(s)) return "";
   const n = daysFromToday(s);
   if (n === 0) return "Today";
   if (n === 1) return "Tomorrow";
   if (n === -1) return "Yesterday";
   const d = parseDay(s);
-  if (n > 1 && n < 7) return d.toLocaleDateString(lang(hass), { weekday: long ? "long" : "short" });
-  return d.toLocaleDateString(lang(hass), long ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
+  try {
+    if (n > 1 && n < 7) return d.toLocaleDateString(lang(hass), { weekday: long ? "long" : "short" });
+    const opts = long ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" };
+    if (Math.abs(n) > 300) opts.year = "numeric";
+    return d.toLocaleDateString(lang(hass), opts);
+  } catch {
+    return String(s).slice(0, 10);
+  }
 }
 
-function timeWords(hass, iso) {
-  const [h, m] = String(iso).slice(11, 16).split(":").map(Number);
-  const d = new Date(2000, 0, 1, h, m);
-  return d.toLocaleTimeString(lang(hass), { hour: "numeric", minute: "2-digit" });
+function timeWords(hass, hhmm) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || ""));
+  if (!m) return String(hhmm || "");
+  try {
+    return new Date(2000, 0, 1, +m[1], +m[2]).toLocaleTimeString(lang(hass), { hour: "numeric", minute: "2-digit" });
+  } catch {
+    return `${m[1]}:${m[2]}`;
+  }
 }
+
+/* ------------------------------------------------------------------ Basil's type */
+
+// Plus Jakarta Sans and JetBrains Mono (both SIL OFL), served by the integration next to this file. Loaded
+// only when a card asks for Basil's look. Fonts in a shadow root's own @font-face are ignored, so they go on
+// the document.
+let fontsAdded = false;
+function addBasilFonts() {
+  if (fontsAdded || typeof FontFace === "undefined") return;
+  fontsAdded = true;
+  const add = (family, file, weight) => {
+    try {
+      const face = new FontFace(family, `url(${new URL(`fonts/${file}`, import.meta.url)})`, { weight, display: "swap" });
+      document.fonts.add(face);
+      face.load().catch(() => {});
+    } catch {
+      /* the theme's font stays */
+    }
+  };
+  add("Basil Jakarta", "PlusJakartaSans.ttf", "200 800");
+  add("Basil Mono", "JetBrainsMono.ttf", "400 700");
+}
+
+/* ------------------------------------------------------------------ styles */
 
 const STYLE = `
   :host {
-    --basil-accent: #2e7d32;
-    --basil-accent-soft: rgba(46, 125, 50, .12);
-    --basil-warn: #a15c00;
-    --basil-warn-soft: rgba(161, 92, 0, .12);
-    --basil-danger: #c62828;
-    --basil-danger-soft: rgba(198, 40, 40, .12);
-    --basil-muted: var(--secondary-text-color);
+    /* the dashboard theme's colours, with fallbacks for themes that leave some out */
+    --b-text: var(--primary-text-color, #212121);
+    --b-text-2: var(--secondary-text-color, #727272);
+    --b-border: var(--divider-color, rgba(127, 127, 127, .25));
+    --b-sunken: var(--secondary-background-color, rgba(127, 127, 127, .12));
+    --b-tag: var(--secondary-background-color, rgba(127, 127, 127, .14));
+    --b-accent: #2e7d32;
+    --b-accent-ink: #ffffff;
+    --b-accent-soft: rgba(46, 125, 50, .12);
+    --b-warn: #a15c00;
+    --b-warn-soft: rgba(161, 92, 0, .12);
+    --b-danger: #c62828;
+    --b-danger-soft: rgba(198, 40, 40, .12);
+    --b-font: inherit;
+    --b-label-font: inherit;
     display: block;
+    height: 100%;
   }
   :host([dark]) {
-    --basil-accent: #a5d6a7;
-    --basil-accent-soft: rgba(165, 214, 167, .16);
-    --basil-warn: #ffd59a;
-    --basil-warn-soft: rgba(255, 213, 154, .14);
-    --basil-danger: #ef9a9a;
-    --basil-danger-soft: rgba(239, 154, 154, .16);
+    --b-accent: #a5d6a7;
+    --b-accent-ink: #1f3d22;
+    --b-accent-soft: rgba(165, 214, 167, .16);
+    --b-warn: #ffd59a;
+    --b-warn-soft: rgba(255, 213, 154, .14);
+    --b-danger: #ef9a9a;
+    --b-danger-soft: rgba(239, 154, 154, .16);
   }
-  ha-card { padding: 16px; height: 100%; box-sizing: border-box; overflow: hidden; }
-  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-  .head ha-icon { color: var(--basil-accent); --mdc-icon-size: 22px; }
-  .title { font-size: 1.15em; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .count { color: var(--basil-muted); font-size: .9em; white-space: nowrap; }
-  .empty { color: var(--basil-muted); padding: 10px 0 4px; }
-  .group { font-size: .75em; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--basil-muted); margin: 12px 0 2px; }
-  .row { display: flex; align-items: center; gap: 12px; padding: 7px 0; min-height: 36px; }
-  .row + .row { border-top: 1px solid var(--divider-color); }
+
+  /* Basil's own look: cream with plum ink, or Basil's deep plum in dark mode (Basil Web's two themes) */
+  :host([basil]) {
+    --b-bg: #f7f1f4;
+    --b-text: #2b1724;
+    --b-text-2: #6b5463;
+    --b-border: #e6d8e1;
+    --b-sunken: #ffffff;
+    --b-tag: #efe3ea;
+    --b-font: "Basil Jakarta", "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --b-label-font: "Basil Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  :host([basil][dark]) {
+    --b-bg: #5d3a50;
+    --b-text: #fbf6f9;
+    --b-text-2: rgba(251, 246, 249, .72);
+    --b-border: rgba(255, 255, 255, .16);
+    --b-sunken: rgba(0, 0, 0, .16);
+    --b-tag: rgba(0, 0, 0, .22);
+  }
+  :host([basil]) ha-card {
+    background: var(--b-bg);
+    color: var(--b-text);
+    border-radius: 20px;
+    border: 1px solid var(--b-border);
+    --ha-card-border-width: 0;
+  }
+  :host([basil]) .tag, :host([basil]) .group {
+    font-family: var(--b-label-font);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  :host([basil]) .tag { border-radius: 6px; font-weight: 500; font-size: .72rem; padding: 2px 7px; }
+  :host([basil]) .tick { border-radius: 8px; }
+  :host([basil]) .pill { background: var(--b-accent); color: var(--b-accent-ink); }
+  :host([basil]) .add input { border-radius: 14px; }
+
+  ha-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    font-family: var(--b-font);
+    container-type: inline-size;
+  }
+  .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; flex: none; min-width: 0; }
+  .head ha-icon { color: var(--b-accent); --mdc-icon-size: 22px; flex: none; }
+  .title { font-size: 1.15em; font-weight: 700; flex: 1; min-width: 0; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .count { color: var(--b-text-2); font-size: .9em; white-space: nowrap; flex: none; }
+  .body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: var(--b-max-height, none);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px 14px;
+    scrollbar-width: thin;
+  }
+  .foot { flex: none; padding: 0 16px 14px; }
+  .foot:empty { display: none; }
+  .empty { color: var(--b-text-2); padding: 8px 0 2px; }
+  .group { font-size: .75em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--b-text-2); margin: 12px 0 2px; display: flex; align-items: center; gap: 8px; }
+  .group > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips + .group, .body > .group:first-child { margin-top: 4px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 6px 0; min-height: 40px; }
+  .row + .row { border-top: 1px solid var(--b-border); }
   .main { flex: 1; min-width: 0; }
-  .name { overflow: hidden; text-overflow: ellipsis; }
-  .sub { color: var(--basil-muted); font-size: .85em; margin-top: 1px; }
-  .side { color: var(--basil-muted); font-size: .85em; text-align: right; white-space: nowrap; }
-  .tag { display: inline-block; font-size: .75em; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--basil-accent-soft); color: var(--basil-accent); }
-  .tag.warn { background: var(--basil-warn-soft); color: var(--basil-warn); }
-  .tag.danger { background: var(--basil-danger-soft); color: var(--basil-danger); }
-  .tag.muted { background: var(--secondary-background-color); color: var(--basil-muted); }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  .tick { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--basil-muted); background: none; padding: 0; display: grid; place-items: center; }
-  .tick ha-icon { --mdc-icon-size: 18px; display: none; }
-  .done .tick { background: var(--basil-accent); border-color: var(--basil-accent); color: var(--card-background-color, #fff); }
-  .done .tick ha-icon { display: block; }
-  .done .name { text-decoration: line-through; color: var(--basil-muted); }
+  .name { overflow-wrap: anywhere; line-height: 1.3; }
+  .sub { color: var(--b-text-2); font-size: .85em; margin-top: 1px; overflow-wrap: anywhere; }
+  .side { color: var(--b-text-2); font-size: .85em; text-align: end; flex: none; max-width: 40%; overflow-wrap: anywhere; }
+  .tag { display: inline-block; font-size: .75em; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--b-accent-soft); color: var(--b-accent); flex: none; }
+  .tag.warn { background: var(--b-warn-soft); color: var(--b-warn); }
+  .tag.danger { background: var(--b-danger-soft); color: var(--b-danger); }
+  .tag.muted { background: var(--b-tag); color: var(--b-text-2); }
+  button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--b-accent); outline-offset: 2px; }
+  /* a 40px target round a 26px box */
+  .tick { flex: none; width: 40px; height: 40px; margin-block: -6px; margin-inline-start: -7px; padding: 7px; border: none; background: none; display: grid; place-items: center; }
+  .tick::before { content: ""; grid-area: 1 / 1; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--b-text-2); transition: background .15s, border-color .15s; }
+  :host([basil]) .tick::before { border-radius: 7px; }
+  .tick ha-icon { grid-area: 1 / 1; --mdc-icon-size: 18px; color: var(--b-accent-ink); opacity: 0; transition: opacity .15s; }
+  .done .tick::before { background: var(--b-accent); border-color: var(--b-accent); }
+  .done .tick ha-icon { opacity: 1; }
+  .done .name { text-decoration: line-through; color: var(--b-text-2); }
   .busy { opacity: .5; pointer-events: none; }
-  .pill { flex: none; border: none; border-radius: 999px; padding: 6px 14px; font-weight: 600; background: var(--basil-accent-soft); color: var(--basil-accent); }
-  .pill:hover { filter: brightness(1.08); }
-  .link { border: none; background: none; color: var(--basil-accent); font-weight: 600; padding: 4px 0; }
-  .add { display: flex; gap: 8px; margin-top: 10px; }
-  .add input { flex: 1; min-width: 0; font: inherit; color: var(--primary-text-color); background: var(--secondary-background-color); border: 1px solid var(--divider-color); border-radius: 10px; padding: 8px 12px; }
-  .add input:focus { outline: 2px solid var(--basil-accent); outline-offset: -1px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
-  .day { font-weight: 600; margin: 12px 0 2px; }
-  .day:first-of-type { margin-top: 4px; }
-  .section { flex: none; width: 76px; color: var(--basil-muted); font-size: .85em; }
-  .section b { display: block; font-weight: 600; color: var(--primary-text-color); font-size: 1.05em; overflow: hidden; text-overflow: ellipsis; }
-  .more { color: var(--basil-muted); font-size: .85em; padding-top: 6px; }
-  .warning { color: var(--basil-danger); }
+  .pill { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; border: none; border-radius: 999px; padding: 0 14px; font-weight: 700; background: var(--b-accent-soft); color: var(--b-accent); }
+  .pill ha-icon { --mdc-icon-size: 18px; display: none; }
+  .pill:hover { filter: brightness(1.06); }
+  .link { border: none; background: none; color: var(--b-accent); font-weight: 700; padding: 6px 2px; letter-spacing: normal; text-transform: none; font-family: var(--b-font); font-size: 1.2em; }
+  .add { display: flex; gap: 8px; }
+  .add input { flex: 1; min-width: 0; min-height: 38px; box-sizing: border-box; font: inherit; color: var(--b-text); background: var(--b-sunken); border: 1px solid var(--b-border); border-radius: 10px; padding: 6px 12px; }
+  .add input::placeholder { color: var(--b-text-2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+  .day { font-weight: 700; margin: 12px 0 2px; }
+  .body > .day:first-child { margin-top: 2px; }
+  .section { flex: none; width: 82px; color: var(--b-text-2); font-size: .85em; }
+  .section b { display: block; font-weight: 700; color: var(--b-text); font-size: 1.05em; overflow-wrap: anywhere; line-height: 1.25; }
+  .tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+  .more { color: var(--b-text-2); font-size: .85em; padding-top: 6px; }
+  .note { color: var(--b-text-2); padding: 4px 0; }
+
+  /* Narrow cards (a phone in a sections view, a third of a tablet): stack, and shorten buttons */
+  @container (max-width: 300px) {
+    .row { gap: 10px; }
+    .section { width: auto; display: flex; gap: 6px; align-items: baseline; margin-bottom: 1px; }
+    .meal { flex-wrap: wrap; row-gap: 0; }
+    .meal .section { flex-basis: 100%; }
+    .chore .tag { display: none; }
+    .chore .sub.danger { color: var(--b-danger); }
+    .chore .sub.warn { color: var(--b-warn); }
+    .pill.icon { padding: 0; width: 38px; justify-content: center; }
+    .pill.icon ha-icon { display: block; }
+    .pill.icon span { display: none; }
+    .side { max-width: 34%; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
 
 const ICONS = { shopping: "mdi:cart", stock: "mdi:fridge-outline", meals: "mdi:silverware-fork-knife", chores: "mdi:broom" };
+
+const COMMON_SCHEMA = [
+  { name: "basil_colors", selector: { boolean: {} } },
+  { name: "max_height", selector: { text: {} } },
+];
 
 class BasilCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._busy = new Set();
+    this._busy = new Map();
     this.shadowRoot.addEventListener("click", (ev) => this._click(ev));
+    this.shadowRoot.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      this._submit(ev.target);
+    });
   }
 
   setConfig(config) {
+    if (config && typeof config !== "object") throw new Error("Basil cards take a map of options");
     this._config = { ...this.constructor.defaults, ...(config || {}) };
+    const height = this._config.max_height;
+    const css = typeof height === "number" ? `${height}px` : /^\d+(\.\d+)?$/.test(String(height || "")) ? `${height}px` : height;
+    if (css) this.style.setProperty("--b-max-height", String(css));
+    else this.style.removeProperty("--b-max-height");
+    this.toggleAttribute("basil", !!this._config.basil_colors);
+    if (this._config.basil_colors) addBasilFonts();
     this._last = null;
     this._render();
   }
@@ -149,9 +298,11 @@ class BasilCard extends HTMLElement {
     const dark = !!hass?.themes?.darkMode;
     if (this.hasAttribute("dark") !== dark) this.toggleAttribute("dark", dark);
     this._hass = hass;
-    const watched = this._entities().map((e) => hass.states[e]);
+    if (!this._config) return;
+    const watched = [...this._entities().map((e) => hass.states[e]), hass.locale?.language];
     if (this._last && watched.length === this._last.length && watched.every((s, i) => s === this._last[i])) return;
     this._last = watched;
+    for (const t of this._busy.values()) clearTimeout(t);
     this._busy.clear();
     this._render();
   }
@@ -161,64 +312,98 @@ class BasilCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 4;
+    return this._size || 3;
   }
 
   getGridOptions() {
-    return { columns: 6, min_columns: 4, rows: "auto" };
+    return { columns: 6, min_columns: 3, rows: "auto", min_rows: 2 };
   }
 
   static getConfigElement() {
     const editor = document.createElement("basil-card-editor");
-    editor.schema = this.schema;
+    editor.schema = [...this.schema, ...COMMON_SCHEMA];
     return editor;
   }
 
-  /** The entities this card shows: the ones it's given, or the ones it finds. */
   _entities() {
     return [];
   }
 
+  /** Builds the card once, then only swaps the head, body and foot, so a half-typed item, the focus and
+   *  the scroll position survive every update. */
   _render() {
     if (!this._config || !this._hass) return;
-    const keepInput = this.shadowRoot.querySelector("input")?.value;
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${this._body()}</ha-card>`;
-    const input = this.shadowRoot.querySelector("input");
-    if (input && keepInput) input.value = keepInput;
+    const root = this.shadowRoot;
+    if (!this._card) {
+      root.innerHTML = `<style>${STYLE}</style><ha-card><div class="head"></div><div class="body"></div><div class="foot"></div></ha-card>`;
+      this._card = root.querySelector("ha-card");
+      this._parts = { head: root.querySelector(".head"), body: root.querySelector(".body"), foot: root.querySelector(".foot") };
+    }
+    let out;
+    try {
+      out = this._content();
+    } catch (err) {
+      console.error("Basil card", err);
+      out = this._missing(`This card hit a problem: ${err?.message || err}`);
+    }
+    const { head, body, foot } = this._parts;
+    if (head.innerHTML !== out.head) head.innerHTML = out.head;
+    const scroll = body.scrollTop;
+    body.innerHTML = out.body;
+    body.scrollTop = scroll;
+    // the add box is only rebuilt when it appears or goes, never while someone types in it
+    const footKey = out.foot || "";
+    if (this._footKey !== footKey) {
+      foot.innerHTML = footKey;
+      this._footKey = footKey;
+    }
+    this._size = Math.min(12, 2 + Math.ceil((body.querySelectorAll(".row").length || 1) * 0.8));
   }
 
   _head(title, icon, count = "") {
-    return `<div class="head"><ha-icon icon="${esc(this._config.icon || icon)}"></ha-icon>
-      <div class="title">${esc(this._config.title || title)}</div>${count ? `<div class="count">${esc(count)}</div>` : ""}</div>`;
+    return `<ha-icon icon="${esc(this._config.icon || icon)}"></ha-icon>
+      <div class="title">${esc(this._config.title || title)}</div>${count ? `<div class="count">${esc(count)}</div>` : ""}`;
   }
 
   _missing(what) {
-    return `${this._head(this._config.title || "Basil", "mdi:sprout")}
-      <div class="empty">${esc(what)}</div>`;
+    return { head: this._head(this._config.title || "Basil", "mdi:sprout"), body: `<div class="empty">${esc(what)}</div>` };
   }
 
-  _unavailable(stateObj, what) {
-    if (!stateObj) return this._missing(`No ${what} from Basil. Set up the Basil integration, or check its account can see ${what}.`);
-    if (unavailable(stateObj)) return this._missing(`Basil's ${what} isn't available right now.`);
+  /** Why a card can't show its entity, or null when it can. */
+  _problem(entityId, stateObj, what) {
+    if (!entityId) return this._missing(`No ${what} from Basil. Set up the Basil integration, or check its account can see ${what}.`);
+    if (!stateObj) return this._missing(`${entityId} doesn't exist.`);
+    if (unavailable(stateObj)) return this._missing(`Can't reach Basil's ${what} right now.`);
+    if (!Array.isArray(stateObj.attributes.items)) return this._missing(`${entityId} isn't one of Basil's ${what} entities.`);
     return null;
+  }
+
+  _isBusy(key) {
+    return this._busy.has(String(key));
   }
 
   async _call(domain, service, data, key) {
     if (key) {
-      this._busy.add(key);
+      key = String(key);
+      clearTimeout(this._busy.get(key));
+      this._busy.set(key, setTimeout(() => { this._busy.delete(key); this._render(); }, BUSY_MS));
       this._render();
     }
     try {
       await this._hass.callService(domain, service, data);
     } catch (err) {
-      this._busy.delete(key);
-      this._render();
+      if (key) {
+        clearTimeout(this._busy.get(key));
+        this._busy.delete(key);
+        this._render();
+      }
       const message = err?.message || String(err);
       this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
     }
   }
 
   _click() {}
+  _submit() {}
 }
 
 /* ------------------------------------------------------------------ shopping list */
@@ -246,52 +431,55 @@ class BasilShoppingListCard extends BasilCard {
     return e ? [e] : [];
   }
 
-  _body() {
-    const s = this._hass.states[this._entity()];
-    const problem = this._unavailable(s, "shopping list");
+  _content() {
+    const id = this._entity();
+    const s = this._hass.states[id];
+    const problem = this._problem(id, s, "shopping list");
     if (problem) return problem;
-    const items = s.attributes.items || [];
+    const items = list(s.attributes.items);
     const features = s.attributes.supported_features || 0;
     const canTick = (features & TODO_UPDATE) !== 0;
     const toBuy = items.filter((i) => !i.done);
     const done = items.filter((i) => i.done);
 
-    const row = (i) => `<div class="row ${i.done ? "done" : ""} ${this._busy.has(String(i.id)) ? "busy" : ""}">
-        ${canTick ? `<button class="tick" data-act="tick" data-uid="${i.id}" data-done="${i.done ? 1 : 0}" aria-label="${i.done ? "Not bought" : "Bought"}: ${esc(i.name)}"><ha-icon icon="mdi:check"></ha-icon></button>` : ""}
+    const row = (i) => `<div class="row ${i.done ? "done" : ""} ${this._isBusy(i.id) ? "busy" : ""}">
+        ${canTick ? `<button class="tick" data-act="tick" data-uid="${esc(i.id)}" data-done="${i.done ? 1 : 0}" role="checkbox" aria-checked="${i.done ? "true" : "false"}" aria-label="${esc(i.name)}"><ha-icon icon="mdi:check"></ha-icon></button>` : ""}
         <div class="main"><div class="name">${esc(i.name)}</div>${i.note ? `<div class="sub">${esc(i.note)}</div>` : ""}</div>
         ${i.amount_text ? `<div class="side">${esc(i.amount_text)}</div>` : ""}
       </div>`;
 
-    let list = "";
-    if (!toBuy.length) list = `<div class="empty">Nothing to buy.</div>`;
+    let body = "";
+    if (!toBuy.length) body = `<div class="empty">Nothing to buy.</div>`;
     else if (this._config.group) {
       const groups = new Map();
       for (const i of toBuy) {
-        if (!groups.has(i.group || "")) groups.set(i.group || "", []);
-        groups.get(i.group || "").push(i);
+        const g = i.group || "";
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(i);
       }
       // items with no product group (notes, mostly) go last, as in Basil
       const names = [...groups.keys()].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
-      for (const g of names) list += `<div class="group">${esc(g || "Other")}</div>${groups.get(g).map(row).join("")}`;
-    } else list = toBuy.map(row).join("");
+      for (const g of names) body += `<div class="group"><span>${esc(g || "Other")}</span></div>${groups.get(g).map(row).join("")}`;
+    } else body = toBuy.map(row).join("");
 
     if (this._config.show_done && done.length) {
-      list += `<div class="group" style="display:flex;align-items:center;gap:8px"><span style="flex:1">In the cart (${done.length})</span>
-        ${features & TODO_DELETE ? `<button class="link" data-act="clear">Clear</button>` : ""}</div>`;
-      list += done.map(row).join("");
+      body += `<div class="group"><span>In the cart (${done.length})</span>
+        ${features & TODO_DELETE ? `<button class="link ${this._isBusy("clear") ? "busy" : ""}" data-act="clear">Clear</button>` : ""}</div>`;
+      body += done.map(row).join("");
     }
 
-    const add =
+    const foot =
       this._config.add && features & TODO_CREATE
-        ? `<form class="add" data-act="add"><input name="item" placeholder="Add to the list" autocomplete="off" aria-label="Add to the list">
-           <button class="pill" type="submit">Add</button></form>`
+        ? `<form class="add"><input name="item" placeholder="Add to the list" autocomplete="off" enterkeyhint="done" aria-label="Add to the list">
+           <button class="pill icon" type="submit" aria-label="Add"><ha-icon icon="mdi:plus"></ha-icon><span>Add</span></button></form>`
         : "";
-    return `${this._head(s.attributes.friendly_name?.replace(/^Basil\s+/, "") || "Shopping list", ICONS.shopping, toBuy.length ? `${toBuy.length} to buy` : "")}${list}${add}`;
+    const name = String(s.attributes.friendly_name || "Shopping list").replace(/^Basil\s+/, "");
+    return { head: this._head(name, ICONS.shopping, toBuy.length ? `${toBuy.length} to buy` : ""), body, foot };
   }
 
   _click(ev) {
     const el = ev.target.closest("[data-act]");
-    if (!el || el.tagName === "FORM") return;
+    if (!el) return;
     const entity_id = this._entity();
     if (el.dataset.act === "tick") {
       const status = el.dataset.done === "1" ? "needs_action" : "completed";
@@ -301,17 +489,12 @@ class BasilShoppingListCard extends BasilCard {
     }
   }
 
-  connectedCallback() {
-    if (this._submitHooked) return;
-    this._submitHooked = true;
-    this.shadowRoot.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      const input = ev.target.querySelector("input");
-      const item = input.value.trim();
-      if (!item) return;
-      input.value = "";
-      this._call("todo", "add_item", { entity_id: this._entity(), item });
-    });
+  _submit(form) {
+    const input = form.querySelector("input");
+    const item = input.value.trim();
+    if (!item) return;
+    input.value = "";
+    this._call("todo", "add_item", { entity_id: this._entity(), item });
   }
 }
 
@@ -343,7 +526,7 @@ class BasilStockCard extends BasilCard {
   }
 
   _sections() {
-    const show = this._config.show || [];
+    const show = Array.isArray(this._config.show) ? this._config.show : String(this._config.show || "").split(/[\s,]+/);
     return STOCK_SECTIONS.filter((s) => show.includes(s.key)).map((s) => ({
       ...s,
       entity: this._config[`${s.key}_entity`] || findBasil(this._hass, s.key, "sensor"),
@@ -355,43 +538,43 @@ class BasilStockCard extends BasilCard {
   }
 
   _dueText(section, item) {
-    if (section.key === "low_stock" || !item.due) return "";
-    if (String(item.due).startsWith("2999")) return "";
+    if (section.key === "low_stock" || !validDay(item.due) || String(item.due).startsWith("2999")) return "";
     let words = dayWords(this._hass, item.due);
     if (/^(Today|Tomorrow|Yesterday)$/.test(words)) words = words.toLowerCase();
     else if (daysFromToday(item.due) > 1) words = `on ${words}`;
     return `${{ expired: "Expired", overdue: "Was due" }[section.key] || "Due"} ${words}`;
   }
 
-  _body() {
-    const sections = this._sections().filter((s) => s.entity);
+  _content() {
+    const sections = this._sections().filter((s) => s.entity && this._hass.states[s.entity]);
     if (!sections.length) return this._missing("No stock from Basil. Set up the Basil integration, or check its account can see Stock.");
     const states = sections.map((s) => this._hass.states[s.entity]);
-    if (states.every(unavailable)) return this._missing("Basil's stock isn't available right now.");
-    const max = Number(this._config.max_items) || 5;
+    if (states.every(unavailable)) return this._missing("Can't reach Basil's stock right now.");
+    const max = Math.max(1, Number(this._config.max_items) || 5);
     const chips = sections
-      .map((s, i) => [s, Number(states[i]?.state) || 0])
+      .map((s, i) => [s, list(states[i]?.attributes?.items).length])
       .filter(([, n]) => n > 0)
       .map(([s, n]) => `<span class="tag ${s.cls}">${esc(s.label)} ${n}</span>`)
       .join("");
     let body = "";
     sections.forEach((s, i) => {
-      const items = states[i]?.attributes?.items || [];
+      const items = list(states[i]?.attributes?.items);
       if (!items.length) return;
-      body += `<div class="group">${esc(s.label)}</div>`;
+      body += `<div class="group"><span>${esc(s.label)}</span></div>`;
       body += items
         .slice(0, max)
         .map((it) => {
-          const due = this._dueText(s, it);
-          const sub = [due, this._config.show_location ? it.location : ""].filter(Boolean).join(" · ");
+          const sub = [this._dueText(s, it), this._config.show_location ? it.location : ""].filter(Boolean).join(" · ");
           return `<div class="row"><div class="main"><div class="name">${esc(it.name)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div>
-            <div class="side">${esc(it.amount_text || "")}</div></div>`;
+            ${it.amount_text ? `<div class="side">${esc(it.amount_text)}</div>` : ""}</div>`;
         })
         .join("");
       if (items.length > max) body += `<div class="more">and ${items.length - max} more</div>`;
     });
+    const off = states.filter(unavailable).length;
     if (!body) body = `<div class="empty">Nothing to use up, and nothing running low.</div>`;
-    return `${this._head("Stock", ICONS.stock)}${chips ? `<div class="chips">${chips}</div>` : ""}${body}`;
+    if (off) body += `<div class="note">Can't reach some of Basil's stock right now.</div>`;
+    return { head: this._head("Stock", ICONS.stock), body: `${chips ? `<div class="chips">${chips}</div>` : ""}${body}` };
   }
 }
 
@@ -418,17 +601,19 @@ class BasilMealsCard extends BasilCard {
     return e ? [e] : [];
   }
 
-  _body() {
-    const s = this._hass.states[this._entity()];
-    const problem = this._unavailable(s, "meal plan");
+  _content() {
+    const id = this._entity();
+    const s = this._hass.states[id];
+    const problem = this._problem(id, s, "meal plan");
     if (problem) return problem;
     const today = localDay();
+    const want = Math.max(1, Math.min(14, Number(this._config.days) || 1));
     // the sensor's days start on the day it last updated: skip any before today after midnight
-    const days = (s.attributes.days || []).filter((d) => d.date >= today).slice(0, Math.max(1, Number(this._config.days) || 1));
-    const several = days.length > 1;
+    const days = list(s.attributes.days).filter((d) => d && validDay(d.date) && d.date >= today).slice(0, want);
+    const several = want > 1;
     let body = "";
     for (const d of days) {
-      const meals = d.meals.filter((m) => this._config.show_done || !m.done);
+      const meals = list(d.meals).filter((m) => this._config.show_done || !m.done);
       if (several) body += `<div class="day">${esc(dayWords(this._hass, d.date, { long: true }))}</div>`;
       if (!meals.length) {
         body += `<div class="${several ? "sub" : "empty"}">Nothing planned.</div>`;
@@ -436,19 +621,19 @@ class BasilMealsCard extends BasilCard {
       }
       body += meals
         .map((m) => {
-          const time = m.time && /^\d{1,2}:\d{2}/.test(m.time) ? timeWords(this._hass, `2000-01-01T${m.time.padStart(5, "0")}`) : m.time;
-          const kids = m.kids?.length ? `<div class="sub">${esc(m.kids.join(", "))}</div>` : "";
-          const tags = [m.school ? `<span class="tag muted">School</span>` : "", m.done ? `<span class="tag">Eaten</span>` : ""].join(" ");
-          return `<div class="row ${m.done ? "done" : ""}">
-            <div class="section"><b>${esc(m.section || "Meal")}</b>${esc(time || "")}</div>
+          const time = timeWords(this._hass, m.time);
+          const kids = list(m.kids).length ? `<div class="sub">${esc(list(m.kids).join(", "))}</div>` : "";
+          const tags = [m.school ? `<span class="tag muted">School</span>` : "", m.done ? `<span class="tag">Eaten</span>` : ""].join("");
+          return `<div class="row meal ${m.done ? "done" : ""}">
+            <div class="section"><b>${esc(m.section || "Meal")}</b>${esc(time)}</div>
             <div class="main"><div class="name">${esc(m.title)}</div>${m.note ? `<div class="sub">${esc(m.note)}</div>` : ""}${kids}</div>
-            ${tags.trim() ? `<div class="side">${tags}</div>` : ""}</div>`;
+            ${tags ? `<div class="tags">${tags}</div>` : ""}</div>`;
         })
         .join("");
     }
-    if (!days.length) body = `<div class="empty">Nothing planned.</div>`;
-    const title = several ? "Meal plan" : "Today’s meals";
-    return `${this._head(title, ICONS.meals)}${body}`;
+    if (!days.length) body = `<div class="empty">Nothing planned${several ? "" : " today"}.</div>`;
+    if (several && days.length < want) body += `<div class="more">Basil fetches ${days.length} day${days.length === 1 ? "" : "s"}: raise it in the integration's options.</div>`;
+    return { head: this._head(several ? "Meal plan" : "Today’s meals", ICONS.meals), body };
   }
 }
 
@@ -493,36 +678,37 @@ class BasilChoresCard extends BasilCard {
 
   _when(c) {
     if (c.paused_until) return `Paused until ${dayWords(this._hass, c.paused_until)}`;
-    if (!c.due) return "Not scheduled";
+    if (!validDay(c.due)) return "Not scheduled";
     const day = dayWords(this._hass, c.due);
-    return c.date_only ? day : `${day} ${timeWords(this._hass, c.due)}`;
+    return c.date_only ? day : `${day} ${timeWords(this._hass, String(c.due).slice(11, 16))}`;
   }
 
-  _body() {
-    const s = this._hass.states[this._entity()];
-    const problem = this._unavailable(s, "chores");
+  _content() {
+    const id = this._entity();
+    const s = this._hass.states[id];
+    const problem = this._problem(id, s, "chores");
     if (problem) return problem;
     const want = { due: ["overdue", "today"], soon: ["overdue", "today", "soon"] }[this._config.show];
-    const all = (s.attributes.items || []).filter((c) => !want || want.includes(c.state));
-    const max = Number(this._config.max_items) || 10;
+    const items = list(s.attributes.items);
+    const shown = items.filter((c) => !want || want.includes(c.state));
+    const max = Math.max(1, Number(this._config.max_items) || 10);
     const canDo = ((s.attributes.supported_features || 0) & TODO_UPDATE) !== 0;
-    const due = (s.attributes.items || []).filter((c) => c.state === "overdue" || c.state === "today").length;
-    let body = all
+    const due = items.filter((c) => c.state === "overdue" || c.state === "today").length;
+    let body = shown
       .slice(0, max)
       .map((c) => {
         const [tag, cls] = CHORE_TAG[c.state] || ["", ""];
         const sub = [this._when(c), this._config.show_assigned && c.assigned ? `${c.assigned}’s turn` : ""].filter(Boolean).join(" · ");
-        const busy = this._busy.has(String(c.id));
-        return `<div class="row ${busy ? "busy" : ""}">
-          <div class="main"><div class="name">${esc(c.name)}</div><div class="sub">${esc(sub)}</div></div>
+        return `<div class="row chore ${this._isBusy(c.id) ? "busy" : ""}">
+          <div class="main"><div class="name">${esc(c.name)}</div><div class="sub ${cls === "muted" ? "" : cls}">${esc(sub)}</div></div>
           ${tag ? `<span class="tag ${cls}">${esc(tag)}</span>` : ""}
-          ${canDo && c.state !== "paused" ? `<button class="pill" data-act="done" data-uid="${c.id}" aria-label="Done: ${esc(c.name)}">Done</button>` : ""}
+          ${canDo && c.state !== "paused" ? `<button class="pill icon" data-act="done" data-uid="${esc(c.id)}" aria-label="Done: ${esc(c.name)}"><ha-icon icon="mdi:check"></ha-icon><span>Done</span></button>` : ""}
         </div>`;
       })
       .join("");
-    if (all.length > max) body += `<div class="more">and ${all.length - max} more</div>`;
-    if (!all.length) body = `<div class="empty">${this._config.show === "all" ? "No chores." : "Nothing due. All done."}</div>`;
-    return `${this._head("Chores", ICONS.chores, due ? `${due} due` : "")}${body}`;
+    if (shown.length > max) body += `<div class="more">and ${shown.length - max} more</div>`;
+    if (!shown.length) body = `<div class="empty">${this._config.show === "all" ? "No chores." : "Nothing due. All done."}</div>`;
+    return { head: this._head("Chores", ICONS.chores, due ? `${due} due` : ""), body };
   }
 
   _click(ev) {
@@ -545,6 +731,8 @@ const LABELS = {
   show_location: "Show where it's kept",
   days: "Days to show",
   show_assigned: "Show whose turn it is",
+  basil_colors: "Basil's colours and type",
+  max_height: "Most height before it scrolls (like 400px)",
 };
 
 class BasilCardEditor extends HTMLElement {
@@ -594,4 +782,4 @@ for (const [type, cls, name, description] of CARDS) {
   }
 }
 
-console.info(`%c BASIL CARDS %c ${BASIL_CARDS_VERSION} `, "background:#2e7d32;color:#fff;font-weight:600", "background:#e5f3e6;color:#1f3d22");
+console.info(`%c BASIL CARDS %c ${BASIL_CARDS_VERSION} `, "background:#5d3a50;color:#fbf6f9;font-weight:600", "background:#a5d6a7;color:#1f3d22");
