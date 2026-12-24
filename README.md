@@ -59,11 +59,14 @@ Meal plan. Copy the account's API key.
 
 ### 2. Install the integration
 
-With [HACS](https://hacs.xyz/): open HACS, then the menu (⋮) › **Custom repositories**, and add
-`https://github.com/sabourinj/basil-ha` as an **Integration**. Search for **Basil**, download it, and restart
+With Home Assistant's **Marketplace** (Home Assistant 2026.12 and later): open **Settings › Marketplace**, add
+`https://github.com/sabourinj/basil-ha` as a custom repository, then install **Basil** and restart Home Assistant.
+
+With [HACS](https://hacs.xyz/), on older versions: open HACS, then the menu (⋮) › **Custom repositories**, and
+add `https://github.com/sabourinj/basil-ha` as an **Integration**. Search for **Basil**, download it, and restart
 Home Assistant.
 
-Without HACS: copy `custom_components/basil` into your Home Assistant's `config/custom_components/` folder and
+By hand: copy `custom_components/basil` into your Home Assistant's `config/custom_components/` folder and
 restart.
 
 ### 3. Connect it
@@ -146,6 +149,9 @@ who tapped it. Chores with no one's turn are recorded as done by the Home Assist
 * **Days counted as due soon** (5): how far ahead `sensor.basil_due_soon` looks.
 * **Days of the meal plan to fetch** (7).
 * **Seconds between updates** (60). Ticks and **Done** taps update straight away.
+
+Basil's leaf is the integration's icon, in `custom_components/basil/brand/` (Home Assistant 2026.3 and later
+show it). It appears once Basil is installed: in the Marketplace, Devices & services and Settings › Updates.
 
 ## Development
 
