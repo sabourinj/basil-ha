@@ -19,13 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-The database schema (server/basil_server/migrations/*.sql), grocy.openapi.json and the
-logic ported from grocy's PHP services come from grocy (https://grocy.info),
-Copyright (c) Bernd Bestel, MIT License; see server/basil_server/migrations/GROCY_LICENSE.md.
-
-The fonts in server/basil_server/web/assets/fonts (Plus Jakarta Sans, Copyright 2020 The Plus Jakarta Sans
-Project Authors; JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors) are licensed under the
-SIL Open Font License, Version 1.1; see server/basil_server/web/assets/fonts/PlusJakartaSans-OFL.txt.

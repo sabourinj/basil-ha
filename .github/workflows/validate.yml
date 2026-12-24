@@ -20,7 +20,8 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
+          # Issues live in the hub (sabourinj/Basil), so this repo has them turned off
+          ignore: brands issues
 
   tests:
     name: Tests
