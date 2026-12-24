@@ -158,4 +158,5 @@ To see the cards without Home Assistant, serve this folder (`python3 -m http.ser
 
 ## License
 
-MIT
+MIT. The fonts the cards use for `basil_colors` (Plus Jakarta Sans and JetBrains Mono) are under the SIL Open
+Font License: see [custom_components/basil/www/fonts/OFL.txt](custom_components/basil/www/fonts/OFL.txt).
