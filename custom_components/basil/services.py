@@ -6,6 +6,7 @@ access still applies: Basil refuses what the service account may not do, and the
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -20,6 +21,8 @@ from homeassistant.util import dt as dt_util
 from .api import BasilError, BasilForbidden
 from .const import CONF_CHORE_DONE_BY, DEFAULT_CHORE_DONE_BY, DOMAIN, DONE_BY_ASSIGNED
 from .coordinator import BasilCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 ATTR_ENTRY = "config_entry_id"
 
@@ -168,6 +171,8 @@ async def _handle(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
                     "amount": d["amount"], "spoiled": d["spoiled"], "transaction_type": d["transaction_type"],
                     "allow_subproduct_substitution": d["allow_subproduct_substitution"],
                 })
+                if d["transaction_type"] == "consume":
+                    await _finish_leftover(api, await api.product_details(d["product_id"]))
             case "open_product":
                 await api.stock_action(d["product_id"], "open", {
                     "amount": d["amount"], "allow_subproduct_substitution": d["allow_subproduct_substitution"],
@@ -235,7 +240,29 @@ async def _scan(api, d: dict) -> dict[str, Any]:
         await api.barcode_action(barcode, "open", {"amount": d["amount"]})
     if mode != "lookup":
         details = await api.product_by_barcode(barcode)
-    return _found(details, barcode, mode)
+    found = _found(details, barcode, mode)
+    if mode == "consume":
+        found["leftover_finished"] = await _finish_leftover(api, details)
+    return found
+
+
+async def _finish_leftover(api, details: dict) -> bool:
+    """The last of a leftover eaten: its product is deleted, as Basil's apps do. True if it went.
+    Leftover is the product's own column on Basil Server, a userfield on grocy. Best effort: a failure
+    leaves the product for Basil's apps to sweep up."""
+    product = details.get("product") or {}
+    pid = product.get("id")
+    try:
+        if not pid or float(details.get("stock_amount") or 0) > 0:
+            return False
+        flag = product["leftover"] if "leftover" in product else (await api.product_userfields(pid) or {}).get("leftover")
+        if str(flag or "").strip().lower() not in ("1", "1.0", "true"):
+            return False
+        await api.delete_object("products", pid)
+        return True
+    except (BasilError, ValueError) as err:
+        _LOGGER.warning("Couldn't delete the eaten leftover %s: %s", pid, err)
+        return False
 
 
 @callback

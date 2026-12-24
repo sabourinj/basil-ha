@@ -166,10 +166,23 @@ class FakeApi:
 
     async def product_by_barcode(self, barcode):
         self.calls.append(("lookup", barcode))
+        if barcode == "grcy:p:50":
+            return await self.product_details(50)
         if barcode != "4011":
             raise BasilError("No product with barcode", 400)
-        return {"product": {"id": 13, "name": "Bread"}, "stock_amount": 2, "stock_amount_opened": 0,
+        return await self.product_details(13)
+
+    async def product_details(self, pid):
+        # 50: a leftover all eaten, flagged by Basil Server's column; 51: the same on grocy, by its userfield
+        products = {13: {"id": 13, "name": "Bread", "leftover": 0}, 50: {"id": 50, "name": "Chili", "leftover": 1},
+                    51: {"id": 51, "name": "Soup"}}
+        if pid not in products:
+            raise BasilError("Not found", 400)
+        return {"product": products[pid], "stock_amount": 2 if pid == 13 else 0, "stock_amount_opened": 0,
                 "quantity_unit_stock": {"name": "Item", "name_plural": "Items"}, "next_due_date": day(1)}
+
+    async def product_userfields(self, pid):
+        return {"leftover": "1"} if pid == 51 else {}
 
     async def picture(self, group, name_b64, width):
         self.calls.append(("picture", group, name_b64, width))

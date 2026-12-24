@@ -1,6 +1,6 @@
 [project]
 name = "basil-ha"
-version = "0.3.2"
+version = "0.3.3"
 description = "Basil for Home Assistant: the shopping list, stock, meal plan and chores from Basil Server"
 requires-python = ">=3.13"
 

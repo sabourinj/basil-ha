@@ -149,6 +149,13 @@ class BasilApi:
     async def product_by_barcode(self, barcode: str) -> dict:
         return await self.get(f"/stock/products/by-barcode/{quote(barcode, safe='')}")
 
+    async def product_details(self, product_id: int) -> dict:
+        """The product with its stock amounts, as a barcode lookup gives them."""
+        return await self.get(f"/stock/products/{product_id}")
+
+    async def product_userfields(self, product_id: int) -> dict:
+        return await self.get(f"/userfields/products/{product_id}")
+
     async def picture(self, group: str, name_b64: str, width: int) -> tuple[bytes, str]:
         """A product or recipe picture, scaled to fit width. name_b64 is grocy's base64 file name."""
         headers = {"GROCY-API-KEY": self._key, "User-Agent": self._agent}

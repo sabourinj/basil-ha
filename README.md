@@ -65,10 +65,10 @@ and the action says so. With more than one Basil set up, say which with `config_
 | Action | Does |
 |---|---|
 | `basil.add_product_to_stock` | Adds an amount of a product, with its price, due date and location if you like |
-| `basil.consume_product_from_stock` | Uses up an amount, or marks it spoiled |
+| `basil.consume_product_from_stock` | Uses up an amount, or marks it spoiled. Using the last of a leftover deletes it, as Basil's apps do |
 | `basil.open_product` | Marks an amount opened |
 | `basil.inventory_product` | Sets how much there is |
-| `basil.scan_barcode` | Looks up a barcode or a Basil label code (`grcy:p:12`), then adds, uses or opens some. Returns the product, its amount and due date |
+| `basil.scan_barcode` | Looks up a barcode or a Basil label code (`grcy:p:12`), then adds, uses or opens some. Returns the product, its amount and due date. Using the last of a leftover deletes it (`leftover_finished` in the response) |
 | `basil.execute_chore` | Marks a chore done, or skipped, by whoever you say |
 | `basil.reschedule_chore` | Moves a chore's next time, or whose turn it is, for the next time only (needs Manage on chores) |
 | `basil.consume_recipe` | Uses up a recipe's ingredients |

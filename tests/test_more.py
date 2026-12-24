@@ -100,6 +100,30 @@ async def test_scan_barcode(hass: HomeAssistant, fake_api, entry) -> None:
         await call(hass, "scan_barcode", barcode="000", mode="lookup")
 
 
+async def test_the_last_of_a_leftover_takes_its_product(hass: HomeAssistant, fake_api, entry) -> None:
+    await setup(hass, entry)
+    # Bread isn't a leftover and has some left: it stays
+    found = await hass.services.async_call(DOMAIN, "scan_barcode", {"barcode": "4011", "mode": "consume"},
+                                           blocking=True, return_response=True)
+    assert found["leftover_finished"] is False
+    assert not any(c[0] == "delete_object" for c in fake_api.calls)
+    # A leftover's label scanned out, the last of it: its product is deleted
+    found = await hass.services.async_call(DOMAIN, "scan_barcode", {"barcode": "grcy:p:50", "mode": "consume"},
+                                           blocking=True, return_response=True)
+    assert found["leftover_finished"] is True and found["name"] == "Chili"
+    assert fake_api.calls[-1] == ("delete_object", "products", 50)
+    # Looking one up or opening one never deletes it
+    fake_api.calls.clear()
+    await call(hass, "scan_barcode", barcode="grcy:p:50", mode="lookup")
+    await call(hass, "scan_barcode", barcode="grcy:p:50", mode="open")
+    assert not any(c[0] == "delete_object" for c in fake_api.calls)
+    # By product id too, on grocy where the flag is a userfield; an inventory correction isn't eating it
+    await call(hass, "consume_product_from_stock", product_id=51, amount=1, transaction_type="inventory-correction")
+    assert not any(c[0] == "delete_object" for c in fake_api.calls)
+    await call(hass, "consume_product_from_stock", product_id=51, amount=1)
+    assert fake_api.calls[-1] == ("delete_object", "products", 51)
+
+
 async def test_chore_services(hass: HomeAssistant, fake_api, entry) -> None:
     await setup(hass, entry)
     await call(hass, "execute_chore", chore_id=2)
