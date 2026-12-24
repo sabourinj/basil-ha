@@ -21,7 +21,7 @@ jobs:
         with:
           category: integration
           # Issues live in the hub (sabourinj/Basil), so this repo has them turned off
-          ignore: brands issues
+          ignore: issues
 
   tests:
     name: Tests
