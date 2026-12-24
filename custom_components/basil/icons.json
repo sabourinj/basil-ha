@@ -1,16 +1,113 @@
 {
   "entity": {
     "sensor": {
-      "expired": { "default": "mdi:delete-clock" },
-      "overdue": { "default": "mdi:clock-alert" },
-      "due_soon": { "default": "mdi:clock-outline" },
-      "low_stock": { "default": "mdi:alert-outline" },
-      "meals_today": { "default": "mdi:silverware-fork-knife" },
-      "chores_due": { "default": "mdi:broom" }
+      "expired": {
+        "default": "mdi:delete-clock"
+      },
+      "overdue": {
+        "default": "mdi:clock-alert"
+      },
+      "due_soon": {
+        "default": "mdi:clock-outline"
+      },
+      "low_stock": {
+        "default": "mdi:alert-outline"
+      },
+      "meals_today": {
+        "default": "mdi:silverware-fork-knife"
+      },
+      "chores_due": {
+        "default": "mdi:broom"
+      },
+      "in_stock": {
+        "default": "mdi:fridge-outline"
+      },
+      "recipes": {
+        "default": "mdi:book-open-variant"
+      },
+      "meals_planned": {
+        "default": "mdi:calendar-month"
+      },
+      "chores": {
+        "default": "mdi:broom"
+      }
     },
     "todo": {
-      "shopping_list": { "default": "mdi:cart" },
-      "chores": { "default": "mdi:broom" }
+      "shopping_list": {
+        "default": "mdi:cart"
+      },
+      "chores": {
+        "default": "mdi:broom"
+      },
+      "meal_plan": {
+        "default": "mdi:silverware-fork-knife"
+      },
+      "stock": {
+        "default": "mdi:fridge-outline"
+      }
+    },
+    "binary_sensor": {
+      "has_expired": {
+        "default": "mdi:delete-clock"
+      },
+      "has_overdue": {
+        "default": "mdi:clock-alert"
+      },
+      "has_due_soon": {
+        "default": "mdi:clock-outline"
+      },
+      "has_low_stock": {
+        "default": "mdi:alert-outline"
+      },
+      "has_overdue_chores": {
+        "default": "mdi:broom"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "default": "mdi:calendar"
+      }
+    }
+  },
+  "services": {
+    "add_product_to_stock": {
+      "service": "mdi:basket-plus"
+    },
+    "consume_product_from_stock": {
+      "service": "mdi:basket-minus"
+    },
+    "open_product": {
+      "service": "mdi:package-variant"
+    },
+    "inventory_product": {
+      "service": "mdi:counter"
+    },
+    "scan_barcode": {
+      "service": "mdi:barcode-scan"
+    },
+    "execute_chore": {
+      "service": "mdi:check"
+    },
+    "reschedule_chore": {
+      "service": "mdi:calendar-edit"
+    },
+    "consume_recipe": {
+      "service": "mdi:chef-hat"
+    },
+    "add_missing_products_to_shopping_list": {
+      "service": "mdi:cart-plus"
+    },
+    "remove_product_in_shopping_list": {
+      "service": "mdi:cart-minus"
+    },
+    "add_object": {
+      "service": "mdi:plus-box"
+    },
+    "update_object": {
+      "service": "mdi:pencil-box"
+    },
+    "delete_object": {
+      "service": "mdi:delete"
     }
   }
 }

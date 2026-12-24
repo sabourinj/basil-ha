@@ -25,7 +25,7 @@ async def test_set_up(hass: HomeAssistant, fake_api) -> None:
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Basil"
-    assert result["data"] == {CONF_URL: URL, CONF_API_KEY: "secret"}
+    assert result["data"] == {CONF_URL: URL, CONF_API_KEY: "secret", "verify_ssl": True}
 
 
 async def test_errors(hass: HomeAssistant, fake_api) -> None:
@@ -70,9 +70,23 @@ async def test_options(hass: HomeAssistant, fake_api, entry) -> None:
     await hass.async_block_till_done()
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"due_soon_days": 3, "meal_days": 2, "scan_interval": 120}
+        result["flow_id"], {"due_soon_days": 3, "meal_days": 2, "scan_interval": 120, "chore_done_by": "account"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert entry.options == {"due_soon_days": 3, "meal_days": 2, "scan_interval": 120}
+    assert entry.options == {"due_soon_days": 3, "meal_days": 2, "scan_interval": 120, "chore_done_by": "account"}
     assert len(hass.states.get("sensor.basil_meals_today").attributes["days"]) == 2
+
+
+async def test_reconfigure(hass: HomeAssistant, fake_api, entry) -> None:
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: "https://basil.test/", CONF_API_KEY: "new", "verify_ssl": False}
+    )
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert dict(entry.data) == {CONF_URL: "https://basil.test", CONF_API_KEY: "new", "verify_ssl": False}

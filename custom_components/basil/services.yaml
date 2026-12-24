@@ -1,0 +1,399 @@
+add_product_to_stock:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    product_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    price:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    best_before_date:
+      selector:
+        date: {}
+    location_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+consume_product_from_stock:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    product_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    spoiled:
+      default: false
+      selector:
+        boolean: {}
+    transaction_type:
+      default: consume
+      selector:
+        select:
+          options:
+          - consume
+          - purchase
+          - inventory-correction
+          - product-opened
+          translation_key: transaction_type
+    allow_subproduct_substitution:
+      default: false
+      selector:
+        boolean: {}
+open_product:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    product_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    allow_subproduct_substitution:
+      default: false
+      selector:
+        boolean: {}
+inventory_product:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    product_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    new_amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    best_before_date:
+      selector:
+        date: {}
+    location_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    price:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+scan_barcode:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    barcode:
+      required: true
+      selector:
+        text: {}
+    mode:
+      required: true
+      default: lookup
+      selector:
+        select:
+          options:
+          - add
+          - consume
+          - open
+          - lookup
+          translation_key: scan_mode
+    amount:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    price:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    best_before_date:
+      selector:
+        date: {}
+    spoiled:
+      default: false
+      selector:
+        boolean: {}
+execute_chore:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    chore_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    done_by:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    skipped:
+      default: false
+      selector:
+        boolean: {}
+reschedule_chore:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    chore_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    rescheduled_date:
+      selector:
+        datetime: {}
+    assigned_to:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+consume_recipe:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    recipe_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+add_missing_products_to_shopping_list:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    list_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+remove_product_in_shopping_list:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    product_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: any
+          mode: box
+    list_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+add_object:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    entity_type:
+      required: true
+      selector:
+        select:
+          options:
+          - products
+          - product_barcodes
+          - product_groups
+          - locations
+          - quantity_units
+          - quantity_unit_conversions
+          - shopping_list
+          - shopping_lists
+          - shopping_locations
+          - recipes
+          - recipes_pos
+          - recipes_nestings
+          - meal_plan
+          - meal_plan_sections
+          - chores
+          - userfields
+          - userentities
+          - userobjects
+          mode: dropdown
+    data:
+      required: true
+      selector:
+        object: {}
+update_object:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    entity_type:
+      required: true
+      selector:
+        select:
+          options:
+          - products
+          - product_barcodes
+          - product_groups
+          - locations
+          - quantity_units
+          - quantity_unit_conversions
+          - shopping_list
+          - shopping_lists
+          - shopping_locations
+          - recipes
+          - recipes_pos
+          - recipes_nestings
+          - meal_plan
+          - meal_plan_sections
+          - chores
+          - userfields
+          - userentities
+          - userobjects
+          mode: dropdown
+    object_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+    data:
+      required: true
+      selector:
+        object: {}
+delete_object:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: basil
+    entity_type:
+      required: true
+      selector:
+        select:
+          options:
+          - products
+          - product_barcodes
+          - product_groups
+          - locations
+          - quantity_units
+          - quantity_unit_conversions
+          - shopping_list
+          - shopping_lists
+          - shopping_locations
+          - recipes
+          - recipes_pos
+          - recipes_nestings
+          - meal_plan
+          - meal_plan_sections
+          - chores
+          - userfields
+          - userentities
+          - userobjects
+          mode: dropdown
+    object_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box

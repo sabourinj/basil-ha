@@ -101,7 +101,8 @@ class FakeApi:
                 {"id": 3, "name": "Dinner", "sort_number": 30, "time_info": "18:00"}]
 
     async def recipes(self):
-        return [{"id": 7, "name": "Lasagna"}]
+        return [{"id": 7, "name": "Lasagna", "type": "normal", "base_servings": 4, "picture_file_name": "lasagna.jpg"},
+                {"id": 8, "name": "Apple pie", "type": "normal", "base_servings": 8}]
 
     async def product(self, pid):
         if pid == 40:
@@ -136,8 +137,52 @@ class FakeApi:
         self.calls.append(("delete", item_id))
         self.items = [i for i in self.items if i["id"] != item_id]
 
-    async def execute_chore(self, chore_id, done_by=None):
-        self.calls.append(("execute", chore_id, done_by))
+    async def execute_chore(self, chore_id, done_by=None, skipped=False):
+        self.calls.append(("execute", chore_id, done_by) + (("skipped",) if skipped else ()))
+
+    async def stock_current(self):
+        return [
+            {"product_id": 13, "amount": 2, "amount_aggregated": 2, "amount_opened": 0, "best_before_date": day(1),
+             "product": {"id": 13, "name": "Bread", "location_id": 5, "qu_id_stock": 2,
+                         "picture_file_name": "bread.jpg"}},
+            {"product_id": 20, "amount": 3, "amount_aggregated": 3, "amount_opened": 1,
+             "best_before_date": "2999-12-31", "product": {"id": 20, "name": "Salt", "location_id": 5,
+                                                          "qu_id_stock": 3}},
+        ]
+
+    async def recipes_fulfillment(self):
+        return [{"recipe_id": 7, "need_fulfilled": 1, "missing_products_count": 0},
+                {"recipe_id": 8, "need_fulfilled": 0, "missing_products_count": 2}]
+
+    async def product_by_barcode(self, barcode):
+        self.calls.append(("lookup", barcode))
+        if barcode != "4011":
+            raise BasilError("No product with barcode", 400)
+        return {"product": {"id": 13, "name": "Bread"}, "stock_amount": 2, "stock_amount_opened": 0,
+                "quantity_unit_stock": {"name": "Item", "name_plural": "Items"}, "next_due_date": day(1)}
+
+    async def picture(self, group, name_b64, width):
+        self.calls.append(("picture", group, name_b64, width))
+        return b"JPEG", "image/jpeg"
+
+    async def post(self, path, body=None):
+        self.calls.append(("post", path, body))
+
+    async def add_object(self, entity, data):
+        self.calls.append(("add_object", entity, data))
+        return {"created_object_id": 77}
+
+    async def update_object(self, entity, object_id, data):
+        self.calls.append(("update_object", entity, object_id, data))
+
+    async def delete_object(self, entity, object_id):
+        self.calls.append(("delete_object", entity, object_id))
+
+    async def stock_action(self, product_id, action, body):
+        self.calls.append(("stock", product_id, action, body))
+
+    async def barcode_action(self, barcode, action, body):
+        self.calls.append(("barcode", barcode, action, body))
 
 
 @pytest.fixture

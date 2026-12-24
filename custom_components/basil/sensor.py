@@ -1,4 +1,4 @@
-"""Counts for the dashboard: stock that's expired, overdue, due soon or low, today's meals and chores due."""
+"""Counts for the dashboard: stock (on hand, expired, overdue, due soon, low), recipes, meals and chores."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import shape
-from .const import MODULE_CHORES, MODULE_MEAL_PLAN, MODULE_STOCK
+from .const import MODULE_CHORES, MODULE_MEAL_PLAN, MODULE_RECIPES, MODULE_STOCK
 from .coordinator import BasilConfigEntry, BasilData
 from .entity import BasilEntity
 
@@ -42,6 +42,14 @@ SENSORS = (
                            items=_today, extra=lambda d: {"days": d.meal_days}),
     BasilSensorDescription(key="chores_due", translation_key="chores_due", module=MODULE_CHORES,
                            items=lambda d: shape.chores_due(d.chores)),
+    BasilSensorDescription(key="in_stock", translation_key="in_stock", module=MODULE_STOCK,
+                           items=lambda d: d.in_stock),
+    BasilSensorDescription(key="recipes", translation_key="recipes", module=MODULE_RECIPES,
+                           items=lambda d: d.recipes),
+    BasilSensorDescription(key="meals_planned", translation_key="meals_planned", module=MODULE_MEAL_PLAN,
+                           items=lambda d: [m | {"date": day["date"]} for day in d.meal_days for m in day["meals"]]),
+    BasilSensorDescription(key="chores", translation_key="chores", module=MODULE_CHORES,
+                           items=lambda d: d.chores),
 )
 
 

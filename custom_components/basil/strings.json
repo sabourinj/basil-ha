@@ -6,11 +6,13 @@
         "description": "Make a service account for Home Assistant on Basil Server's admin page (Accounts › New service), give it View or Edit on the modules the dashboard should show, and copy its API key.",
         "data": {
           "url": "Server address",
-          "api_key": "API key"
+          "api_key": "API key",
+          "verify_ssl": "Check the server's certificate"
         },
         "data_description": {
           "url": "As Home Assistant reaches it. For the add-on, the internal address the admin page shows, like http://a5c9d892-basil-server:9283.",
-          "api_key": "The service account's key. Its module access decides what shows up: None hides a module, View shows it, Edit lets you tick things off."
+          "api_key": "The service account's key. Its module access decides what shows up: None hides a module, View shows it, Edit lets you tick things off.",
+          "verify_ssl": "Turn off only for an https address with a self-signed certificate."
         }
       },
       "reauth_confirm": {
@@ -19,17 +21,27 @@
         "data": {
           "api_key": "API key"
         }
+      },
+      "reconfigure": {
+        "title": "Change Basil's connection",
+        "description": "A new address or API key for Basil Server.",
+        "data": {
+          "url": "Server address",
+          "api_key": "API key",
+          "verify_ssl": "Check the server's certificate"
+        }
       }
     },
     "error": {
       "cannot_connect": "Can't reach the server. Check the address, and that Home Assistant can reach it.",
       "invalid_auth": "The server refused that API key.",
       "not_basil": "That address answered, but not as Basil Server or grocy.",
-      "no_modules": "This account has None on the shopping list, stock, meal plan and chores, so there would be nothing to show. Give it View on some on the admin page."
+      "no_modules": "This account has None on the shopping list, stock, recipes, meal plan and chores, so there would be nothing to show. Give it View on some on the admin page."
     },
     "abort": {
       "already_configured": "This server is already set up.",
-      "reauth_successful": "The new key works."
+      "reauth_successful": "The new key works.",
+      "reconfigure_successful": "Basil's connection is updated."
     }
   },
   "options": {
@@ -39,23 +51,414 @@
         "data": {
           "due_soon_days": "Days counted as due soon",
           "meal_days": "Days of the meal plan to fetch",
-          "scan_interval": "Seconds between updates"
+          "scan_interval": "Seconds between updates",
+          "chore_done_by": "Chores ticked off here are done by"
         }
       }
     }
   },
   "entity": {
     "sensor": {
-      "expired": { "name": "Expired", "unit_of_measurement": "items" },
-      "overdue": { "name": "Overdue", "unit_of_measurement": "items" },
-      "due_soon": { "name": "Due soon", "unit_of_measurement": "items" },
-      "low_stock": { "name": "Low stock", "unit_of_measurement": "items" },
-      "meals_today": { "name": "Meals today", "unit_of_measurement": "meals" },
-      "chores_due": { "name": "Chores due", "unit_of_measurement": "chores" }
+      "expired": {
+        "name": "Expired",
+        "unit_of_measurement": "items"
+      },
+      "overdue": {
+        "name": "Overdue",
+        "unit_of_measurement": "items"
+      },
+      "due_soon": {
+        "name": "Due soon",
+        "unit_of_measurement": "items"
+      },
+      "low_stock": {
+        "name": "Low stock",
+        "unit_of_measurement": "items"
+      },
+      "meals_today": {
+        "name": "Meals today",
+        "unit_of_measurement": "meals"
+      },
+      "chores_due": {
+        "name": "Chores due",
+        "unit_of_measurement": "chores"
+      },
+      "in_stock": {
+        "name": "In stock",
+        "unit_of_measurement": "products"
+      },
+      "recipes": {
+        "name": "Recipes",
+        "unit_of_measurement": "recipes"
+      },
+      "meals_planned": {
+        "name": "Meals planned",
+        "unit_of_measurement": "meals"
+      },
+      "chores": {
+        "name": "Chores",
+        "unit_of_measurement": "chores"
+      }
     },
     "todo": {
-      "shopping_list": { "name": "Shopping list" },
-      "chores": { "name": "Chores" }
+      "shopping_list": {
+        "name": "Shopping list"
+      },
+      "chores": {
+        "name": "Chores"
+      },
+      "meal_plan": {
+        "name": "Meal plan"
+      },
+      "stock": {
+        "name": "Stock"
+      }
+    },
+    "binary_sensor": {
+      "has_expired": {
+        "name": "Something expired"
+      },
+      "has_overdue": {
+        "name": "Something overdue"
+      },
+      "has_due_soon": {
+        "name": "Something due soon"
+      },
+      "has_low_stock": {
+        "name": "Something low"
+      },
+      "has_overdue_chores": {
+        "name": "Chores overdue"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendar"
+      }
+    }
+  },
+  "selector": {
+    "chore_done_by": {
+      "options": {
+        "assigned": "Whoever's turn it was",
+        "account": "The Home Assistant service account"
+      }
+    },
+    "transaction_type": {
+      "options": {
+        "consume": "Consume",
+        "purchase": "Purchase",
+        "inventory-correction": "Inventory correction",
+        "product-opened": "Opened"
+      }
+    },
+    "scan_mode": {
+      "options": {
+        "add": "Add",
+        "consume": "Use",
+        "open": "Open",
+        "lookup": "Only look it up"
+      }
+    }
+  },
+  "services": {
+    "add_product_to_stock": {
+      "name": "Add to stock",
+      "description": "Records that some of a product was bought or added.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "The product's id in Basil."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much, in the product's stock unit."
+        },
+        "price": {
+          "name": "Price",
+          "description": "What one unit cost."
+        },
+        "best_before_date": {
+          "name": "Due date",
+          "description": "When it's due. Left out, the product's default."
+        },
+        "location_id": {
+          "name": "Location",
+          "description": "Where it's kept. Left out, the product's default."
+        }
+      }
+    },
+    "consume_product_from_stock": {
+      "name": "Use from stock",
+      "description": "Records that some of a product was used up or thrown out.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "The product's id in Basil."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much, in the product's stock unit."
+        },
+        "spoiled": {
+          "name": "Spoiled",
+          "description": "It went off rather than being used."
+        },
+        "transaction_type": {
+          "name": "Booked as",
+          "description": "How Basil records it; usually Consume."
+        },
+        "allow_subproduct_substitution": {
+          "name": "Use a sub-product",
+          "description": "Take it from a product under this one when this one's out."
+        }
+      }
+    },
+    "open_product": {
+      "name": "Open",
+      "description": "Marks some of a product as opened.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "The product's id in Basil."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much was opened."
+        },
+        "allow_subproduct_substitution": {
+          "name": "Use a sub-product",
+          "description": "Open a product under this one when this one's out."
+        }
+      }
+    },
+    "inventory_product": {
+      "name": "Set amount in stock",
+      "description": "Corrects how much of a product there is.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "The product's id in Basil."
+        },
+        "new_amount": {
+          "name": "Amount",
+          "description": "How much there is now."
+        },
+        "best_before_date": {
+          "name": "Due date",
+          "description": "For anything added."
+        },
+        "location_id": {
+          "name": "Location",
+          "description": "For anything added."
+        },
+        "price": {
+          "name": "Price",
+          "description": "For anything added."
+        }
+      }
+    },
+    "scan_barcode": {
+      "name": "Scan a barcode",
+      "description": "Looks up a barcode or a Basil label code, and adds, uses or opens some. Returns the product.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "barcode": {
+          "name": "Barcode",
+          "description": "A product barcode, or a Basil label code like grcy:p:12."
+        },
+        "mode": {
+          "name": "Do",
+          "description": "Add, use, open, or only look it up."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much; 1 if left out."
+        },
+        "price": {
+          "name": "Price",
+          "description": "When adding."
+        },
+        "best_before_date": {
+          "name": "Due date",
+          "description": "When adding."
+        },
+        "spoiled": {
+          "name": "Spoiled",
+          "description": "When using."
+        }
+      }
+    },
+    "execute_chore": {
+      "name": "Chore done",
+      "description": "Records a chore as done, or skipped.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "chore_id": {
+          "name": "Chore",
+          "description": "The chore's id in Basil."
+        },
+        "done_by": {
+          "name": "Done by",
+          "description": "The user's id. Left out, as the integration's options say."
+        },
+        "skipped": {
+          "name": "Skipped",
+          "description": "Record it as skipped rather than done."
+        }
+      }
+    },
+    "reschedule_chore": {
+      "name": "Reschedule a chore",
+      "description": "Moves a chore's next time, or who does it. Needs Manage on chores.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "chore_id": {
+          "name": "Chore",
+          "description": "The chore's id in Basil."
+        },
+        "rescheduled_date": {
+          "name": "Next time",
+          "description": "When it's next due. Left out, back to its schedule."
+        },
+        "assigned_to": {
+          "name": "Whose turn",
+          "description": "The user's id. Left out, back to its schedule."
+        }
+      }
+    },
+    "consume_recipe": {
+      "name": "Cook a recipe",
+      "description": "Uses up a recipe's ingredients from stock.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "recipe_id": {
+          "name": "Recipe",
+          "description": "The recipe's id in Basil."
+        }
+      }
+    },
+    "add_missing_products_to_shopping_list": {
+      "name": "Add what's low to the shopping list",
+      "description": "Adds every product below its minimum stock.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "list_id": {
+          "name": "Shopping list",
+          "description": "The list's id; 1 if left out."
+        }
+      }
+    },
+    "remove_product_in_shopping_list": {
+      "name": "Take off the shopping list",
+      "description": "Takes an amount of a product off a shopping list.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "The product's id in Basil."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much to take off."
+        },
+        "list_id": {
+          "name": "Shopping list",
+          "description": "The list's id; 1 if left out."
+        }
+      }
+    },
+    "add_object": {
+      "name": "Add a Basil object",
+      "description": "Adds a row to one of Basil's objects, like a chore or a product. Returns its id.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "entity_type": {
+          "name": "Object",
+          "description": "Which kind."
+        },
+        "data": {
+          "name": "Fields",
+          "description": "The new row's fields."
+        }
+      }
+    },
+    "update_object": {
+      "name": "Change a Basil object",
+      "description": "Changes fields of one of Basil's objects.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "entity_type": {
+          "name": "Object",
+          "description": "Which kind."
+        },
+        "object_id": {
+          "name": "Id",
+          "description": "Which one."
+        },
+        "data": {
+          "name": "Fields",
+          "description": "The fields to change."
+        }
+      }
+    },
+    "delete_object": {
+      "name": "Delete a Basil object",
+      "description": "Deletes one of Basil's objects.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Basil",
+          "description": "Which Basil, when more than one is set up."
+        },
+        "entity_type": {
+          "name": "Object",
+          "description": "Which kind."
+        },
+        "object_id": {
+          "name": "Id",
+          "description": "Which one."
+        }
+      }
     }
   }
 }

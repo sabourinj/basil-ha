@@ -1,7 +1,9 @@
-"""To-do lists: one per Basil shopping list, and the chores.
+"""To-do lists: one per Basil shopping list, the chores, the meal plan and what's in stock.
 
 Ticking a shopping list item marks it done in Basil, as ticking it in the apps does. Completing a
-chore tracks it as done (by whoever's turn it was) and it comes back at its next due time.
+chore tracks it as done (by whoever's turn it was, or the service account) and it comes back at its
+next due time. Ticking a meal marks it done, as Basil's plan does. Ticking a product in stock uses up
+all of it.
 """
 
 from __future__ import annotations
@@ -17,7 +19,15 @@ from homeassistant.util import dt as dt_util
 
 from . import shape
 from .api import BasilError, BasilForbidden
-from .const import MODULE_CHORES, MODULE_SHOPPING
+from .const import (
+    CONF_CHORE_DONE_BY,
+    DEFAULT_CHORE_DONE_BY,
+    DONE_BY_ASSIGNED,
+    MODULE_CHORES,
+    MODULE_MEAL_PLAN,
+    MODULE_SHOPPING,
+    MODULE_STOCK,
+)
 from .coordinator import BasilConfigEntry, BasilCoordinator
 from .entity import BasilEntity
 
@@ -30,6 +40,10 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if coordinator.data.can_view(MODULE_CHORES):
         async_add_entities([BasilChoresTodo(coordinator)])
+    if coordinator.data.can_view(MODULE_MEAL_PLAN):
+        async_add_entities([BasilMealPlanTodo(coordinator)])
+    if coordinator.data.can_view(MODULE_STOCK):
+        async_add_entities([BasilStockTodo(coordinator)])
     if not coordinator.data.can_view(MODULE_SHOPPING):
         return
 
@@ -158,8 +172,11 @@ class BasilChoresTodo(BasilEntity, TodoListEntity):
 
     @property
     def supported_features(self) -> TodoListEntityFeature:
-        if not self.coordinator.data.can_edit(MODULE_CHORES):
+        data = self.coordinator.data
+        if not data.can_edit(MODULE_CHORES):
             return TodoListEntityFeature(0)
+        if data.level(MODULE_CHORES) == "manage":  # making a chore needs Manage, as in Basil
+            return TodoListEntityFeature.UPDATE_TODO_ITEM | TodoListEntityFeature.CREATE_TODO_ITEM
         return TodoListEntityFeature.UPDATE_TODO_ITEM
 
     @property
@@ -197,5 +214,115 @@ class BasilChoresTodo(BasilEntity, TodoListEntity):
         chore = next((c for c in self.coordinator.data.chores if str(c["id"]) == str(item.uid)), None)
         if chore is None:
             raise ServiceValidationError(f"No chore {item.uid}")
-        # done by whoever's turn it was, as the wall tablet can't tell who tapped it
-        await _run(self.coordinator, self.coordinator.api.execute_chore(chore["id"], chore["assigned_id"]))
+        # done by whoever's turn it was, as the wall tablet can't tell who tapped it (or by the service account)
+        by_assigned = self.coordinator.config_entry.options.get(CONF_CHORE_DONE_BY, DEFAULT_CHORE_DONE_BY)
+        done_by = chore["assigned_id"] if by_assigned == DONE_BY_ASSIGNED else None
+        await _run(self.coordinator, self.coordinator.api.execute_chore(chore["id"], done_by))
+
+    async def async_create_todo_item(self, item: TodoItem) -> None:
+        """A chore done when someone does it, with no schedule: set one in Basil."""
+        name = (item.summary or "").strip()
+        if not name:
+            raise ServiceValidationError("A chore needs a name")
+        chore = {"name": name, "period_type": "manually"}
+        if item.description:
+            chore["description"] = item.description
+        await _run(self.coordinator, self.coordinator.api.add_object("chores", chore))
+
+
+class BasilMealPlanTodo(BasilEntity, TodoListEntity):
+    _attr_translation_key = "meal_plan"
+    module = MODULE_MEAL_PLAN
+
+    def __init__(self, coordinator: BasilCoordinator) -> None:
+        super().__init__(coordinator, "meal_plan_todo")
+
+    @property
+    def supported_features(self) -> TodoListEntityFeature:
+        if not self.coordinator.data.can_edit(MODULE_MEAL_PLAN):
+            return TodoListEntityFeature(0)
+        return TodoListEntityFeature.UPDATE_TODO_ITEM | TodoListEntityFeature.DELETE_TODO_ITEM
+
+    def _meals(self) -> list[tuple[str, dict]]:
+        return [(d["date"], m) for d in self.coordinator.data.meal_days for m in d["meals"]]
+
+    @property
+    def todo_items(self) -> list[TodoItem]:
+        out = []
+        for day, m in self._meals():
+            bits = [m["note"]] if m["note"] else []
+            if m["school"] and m["kids"]:
+                bits.append("Having it: " + ", ".join(m["kids"]))
+            out.append(
+                TodoItem(
+                    uid=str(m["id"]),
+                    summary=f"{m['section']}: {m['title']}" if m["section"] else m["title"],
+                    due=shape.parse_day(day),
+                    description=" · ".join(bits) or None,
+                    status=TodoItemStatus.COMPLETED if m["done"] else TodoItemStatus.NEEDS_ACTION,
+                )
+            )
+        return out
+
+    def _meal(self, uid: str | None) -> dict:
+        for _, m in self._meals():
+            if str(m["id"]) == str(uid):
+                return m
+        raise ServiceValidationError(f"No meal {uid} in the plan")
+
+    async def async_update_todo_item(self, item: TodoItem) -> None:
+        meal = self._meal(item.uid)
+        if item.status is None or (item.status == TodoItemStatus.COMPLETED) == meal["done"]:
+            return  # only done or not changes here: the meal itself is planned in Basil
+        if meal["school"]:
+            raise ServiceValidationError("A school meal isn't marked done; it's done once the day is over")
+        done = 1 if item.status == TodoItemStatus.COMPLETED else 0
+        await _run(self.coordinator, self.coordinator.api.update_object("meal_plan", meal["id"], {"done": done}))
+
+    async def async_delete_todo_items(self, uids: list[str]) -> None:
+        for uid in uids:
+            meal = self._meal(uid)
+            try:
+                await self.coordinator.api.delete_object("meal_plan", meal["id"])
+            except BasilError as err:
+                raise HomeAssistantError(f"Basil couldn't take that off the plan: {err}") from err
+        await self.coordinator.async_request_refresh()
+
+
+class BasilStockTodo(BasilEntity, TodoListEntity):
+    _attr_translation_key = "stock"
+    module = MODULE_STOCK
+
+    def __init__(self, coordinator: BasilCoordinator) -> None:
+        super().__init__(coordinator, "stock_todo")
+
+    @property
+    def supported_features(self) -> TodoListEntityFeature:
+        if not self.coordinator.data.can_edit(MODULE_STOCK):
+            return TodoListEntityFeature(0)
+        return TodoListEntityFeature.UPDATE_TODO_ITEM
+
+    @property
+    def todo_items(self) -> list[TodoItem]:
+        return [
+            TodoItem(
+                uid=str(p["id"]),
+                summary=p["name"],
+                due=shape.parse_day(p["due"]) if p["due"] else None,
+                description=" · ".join(x for x in (p["amount_text"], p["location"]) if x) or None,
+                status=TodoItemStatus.NEEDS_ACTION,
+            )
+            for p in self.coordinator.data.in_stock
+        ]
+
+    async def async_update_todo_item(self, item: TodoItem) -> None:
+        if item.status != TodoItemStatus.COMPLETED:
+            return
+        product = next((p for p in self.coordinator.data.in_stock if str(p["id"]) == str(item.uid)), None)
+        if product is None:
+            raise ServiceValidationError(f"Nothing in stock as {item.uid}")
+        # used up: all of it, as consuming everything in Basil does
+        await _run(
+            self.coordinator,
+            self.coordinator.api.stock_action(product["id"], "consume", {"amount": product["amount"]}),
+        )

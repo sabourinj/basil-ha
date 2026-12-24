@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 
@@ -130,6 +131,30 @@ class BasilApi:
     async def chores(self) -> list[dict]:
         return await self.get("/chores")
 
+    async def stock_current(self) -> list[dict]:
+        """Every product in stock, with its amount, next due date and product."""
+        return await self.get("/stock")
+
+    async def recipes_fulfillment(self) -> list[dict]:
+        return await self.get("/recipes/fulfillment")
+
+    async def product_by_barcode(self, barcode: str) -> dict:
+        return await self.get(f"/stock/products/by-barcode/{quote(barcode, safe='')}")
+
+    async def picture(self, group: str, name_b64: str, width: int) -> tuple[bytes, str]:
+        """A product or recipe picture, scaled to fit width. name_b64 is grocy's base64 file name."""
+        headers = {"GROCY-API-KEY": self._key, "User-Agent": self._agent}
+        params = {"force_serve_as": "picture", "best_fit_width": str(width)}
+        try:
+            async with self._session.get(
+                f"{self.url}/api/files/{group}/{name_b64}", params=params, headers=headers, timeout=TIMEOUT
+            ) as res:
+                if res.status >= 400:
+                    raise BasilError(f"GET picture: HTTP {res.status}", res.status)
+                return await res.read(), res.headers.get("Content-Type", "image/jpeg")
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            raise BasilConnectionError(f"Can't reach {self.url}: {err}") from err
+
     # ---------------------------------------------------------------- changes
 
     async def add_shopping_note(self, list_id: int, note: str) -> Any:
@@ -143,8 +168,29 @@ class BasilApi:
     async def delete_shopping_item(self, item_id: int) -> Any:
         return await self._call("DELETE", f"/objects/shopping_list/{item_id}")
 
-    async def execute_chore(self, chore_id: int, done_by: int | None = None) -> Any:
+    async def execute_chore(self, chore_id: int, done_by: int | None = None, skipped: bool = False) -> Any:
         body: dict[str, Any] = {}
         if done_by:
             body["done_by"] = done_by
+        if skipped:
+            body["skipped"] = True
         return await self._call("POST", f"/chores/{chore_id}/execute", body=body)
+
+    async def post(self, path: str, body: Any = None) -> Any:
+        return await self._call("POST", path, body=body if body is not None else {})
+
+    async def add_object(self, entity: str, data: dict) -> Any:
+        return await self._call("POST", f"/objects/{entity}", body=data)
+
+    async def update_object(self, entity: str, object_id: int, data: dict) -> Any:
+        return await self._call("PUT", f"/objects/{entity}/{object_id}", body=data)
+
+    async def delete_object(self, entity: str, object_id: int) -> Any:
+        return await self._call("DELETE", f"/objects/{entity}/{object_id}")
+
+    async def stock_action(self, product_id: int, action: str, body: dict) -> Any:
+        """add, consume, open or inventory: grocy's /stock/products/{id}/{action}."""
+        return await self.post(f"/stock/products/{product_id}/{action}", body)
+
+    async def barcode_action(self, barcode: str, action: str, body: dict) -> Any:
+        return await self.post(f"/stock/products/by-barcode/{quote(barcode, safe='')}/{action}", body)

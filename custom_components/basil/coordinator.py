@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import shape
+from .pictures import picture_url
 from .api import BasilApi, BasilAuthError, BasilError, BasilForbidden
 from .const import (
     CONF_DUE_SOON_DAYS,
@@ -26,6 +27,7 @@ from .const import (
     DOMAIN,
     MODULE_CHORES,
     MODULE_MEAL_PLAN,
+    MODULE_RECIPES,
     MODULE_SHOPPING,
     MODULE_STOCK,
     MODULES,
@@ -42,6 +44,8 @@ class BasilData:
     modules: dict[str, str] = field(default_factory=dict)
     shopping_lists: list[dict] = field(default_factory=list)
     stock: dict[str, list[dict]] = field(default_factory=dict)
+    in_stock: list[dict] = field(default_factory=list)
+    recipes: list[dict] = field(default_factory=list)
     meal_days: list[dict] = field(default_factory=list)
     chores: list[dict] = field(default_factory=list)
 
@@ -110,10 +114,15 @@ class BasilCoordinator(DataUpdateCoordinator[BasilData]):
 
         async def stock() -> None:
             days = int(options.get(CONF_DUE_SOON_DAYS, DEFAULT_DUE_SOON_DAYS))
-            volatile, locations, units = await asyncio.gather(
-                self.api.volatile(days), self.api.locations(), self.api.quantity_units()
+            volatile, current, locations, units = await asyncio.gather(
+                self.api.volatile(days), self.api.stock_current(), self.api.locations(), self.api.quantity_units()
             )
             data.stock = shape.stock(volatile, locations, units)
+            data.in_stock = shape.stock_current(current, locations, units, self.picture)
+
+        async def recipes() -> None:
+            rows, fulfillment = await asyncio.gather(self.api.recipes(), self.api.recipes_fulfillment())
+            data.recipes = shape.recipes(rows, fulfillment, self.picture)
 
         async def meals() -> None:
             days = int(options.get(CONF_MEAL_DAYS, DEFAULT_MEAL_DAYS))
@@ -127,7 +136,8 @@ class BasilCoordinator(DataUpdateCoordinator[BasilData]):
         async def chores() -> None:
             data.chores = shape.chores(await self.api.chores(), now)
 
-        jobs = {MODULE_SHOPPING: shopping, MODULE_STOCK: stock, MODULE_MEAL_PLAN: meals, MODULE_CHORES: chores}
+        jobs = {MODULE_SHOPPING: shopping, MODULE_STOCK: stock, MODULE_RECIPES: recipes, MODULE_MEAL_PLAN: meals,
+                MODULE_CHORES: chores}
         wanted = [(m, job) for m, job in jobs.items() if data.can_view(m)]
         results = await asyncio.gather(*(job() for _, job in wanted), return_exceptions=True)
         for (module, _), result in zip(wanted, results):
@@ -138,6 +148,14 @@ class BasilCoordinator(DataUpdateCoordinator[BasilData]):
             elif isinstance(result, BaseException):
                 raise result
         return data
+
+    def picture(self, group: str, file_name: str | None) -> str | None:
+        return picture_url(self.hass, self.config_entry.entry_id, group, file_name)
+
+    async def meal_names(self, entries: list[dict]) -> tuple[dict[int, str], dict[int, str]]:
+        """Recipe and product names for these meal plan entries (for the calendar's other weeks)."""
+        await self._names_for(entries)
+        return self._recipes, self._products
 
     async def _names_for(self, entries: list[dict]) -> None:
         """Recipe and product names for the meal plan, kept between polls and fetched again every half hour."""

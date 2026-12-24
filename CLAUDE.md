@@ -5,9 +5,13 @@ Basil's Home Assistant integration (`custom_components/basil`) and its dashboard
 (`../Basil`), whose CLAUDE.md covers the suite, the API contract and the backlog.
 
 * **Two halves.** The integration polls Basil Server with a service account's key and makes sensors and to-do
-  entities. The cards only read those entities and call Home Assistant's own `todo.*` services, so the key never
+  entities, plus actions for automations. The cards only read those entities and call Home Assistant's own `todo.*` services, so the key never
   reaches the browser. The integration serves the cards itself and loads them on every dashboard
   (`frontend.py`): there's no Lovelace resource to add.
+* **Matches grocy's own integration** (custom-components/grocy and its forks) where Basil has the feature:
+  the same action names and fields (`services.py`), binary sensors, stock, recipe and meal-plan entities, and
+  pictures through a signed proxy (`pictures.py`). Not batteries or tasks (Basil dropped them), and the calendar
+  is built from Basil's data (`calendar.py`) because Basil Server doesn't serve grocy's iCal feed.
 * **No Home Assistant imports in `api.py` or `shape.py`**, so they can be run against a real server on their own.
 * **Module access**: an entity exists only for a module the account has View or more on; the to-do lists only
   take changes with Edit. A module that goes to None later makes its entities unavailable.

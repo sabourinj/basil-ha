@@ -7,8 +7,12 @@ in the same home.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any
+
+# Makes a picture's dashboard address from its picture group and file name, or None
+Picture = Callable[[str, str | None], str | None]
 
 # grocy's "never" for a chore with no schedule
 NEVER = "2999"
@@ -131,6 +135,62 @@ def stock(volatile: dict, locations: list[dict], units: list[dict]) -> dict[str,
     return out
 
 
+def _never(day: Any) -> bool:
+    return str(day or "").startswith("2999")
+
+
+def stock_current(rows: list[dict], locations: list[dict], units: list[dict], picture: Picture) -> list[dict]:
+    """Everything in stock, by name, with its next due date (None when it never goes off)."""
+    loc_names = {int(x["id"]): x.get("name") or "" for x in locations}
+    unit_by_id = {int(x["id"]): x for x in units}
+    out = []
+    for r in rows:
+        product = r.get("product") or {}
+        pid = int(r.get("product_id") or product.get("id") or 0)
+        amount = r.get("amount_aggregated", r.get("amount"))
+        unit = unit_by_id.get(int(product.get("qu_id_stock") or 0))
+        due = r.get("best_before_date")
+        out.append(
+            {
+                "id": pid,
+                "name": product.get("name") or f"Product {pid}",
+                "amount": _num(amount),
+                "amount_text": f"{amount_text(amount)} {unit_name(unit, amount)}".strip(),
+                "opened": _num(r.get("amount_opened_aggregated", r.get("amount_opened"))),
+                "due": None if _never(due) else due,
+                "location": loc_names.get(int(product.get("location_id") or 0), ""),
+                "picture_url": picture("productpictures", product.get("picture_file_name")),
+            }
+        )
+    out.sort(key=lambda r: r["name"].lower())
+    return out
+
+
+# ---------------------------------------------------------------- recipes
+
+
+def recipes(rows: list[dict], fulfillment: list[dict], picture: Picture) -> list[dict]:
+    """The household's recipes (not the meal plan's copies), by name, with whether stock covers them."""
+    ful = {int(f.get("recipe_id") or 0): f for f in fulfillment}
+    out = []
+    for r in rows:
+        if r.get("type") not in (None, "normal"):
+            continue
+        f = ful.get(int(r["id"])) or {}
+        out.append(
+            {
+                "id": int(r["id"]),
+                "name": r.get("name") or f"Recipe {r['id']}",
+                "servings": _num(r.get("base_servings")) or None,
+                "in_stock": str(f.get("need_fulfilled")) in ("1", "True", "true"),
+                "missing": int(_num(f.get("missing_products_count"))),
+                "picture_url": picture("recipepictures", r.get("picture_file_name")),
+            }
+        )
+    out.sort(key=lambda r: r["name"].lower())
+    return out
+
+
 # ---------------------------------------------------------------- meal plan
 
 
@@ -161,6 +221,8 @@ def meal_days(
             {
                 "id": int(e["id"]),
                 "type": kind,
+                "recipe_id": int(e["recipe_id"]) if kind == "recipe" and e.get("recipe_id") else None,
+                "product_id": int(e["product_id"]) if kind == "product" and e.get("product_id") else None,
                 "title": title,
                 "note": note if kind != "note" and note != title else "",
                 "section": s.get("name") or "",
